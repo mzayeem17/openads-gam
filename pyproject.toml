@@ -1,0 +1,68 @@
+[project]
+name = "openads-gam"
+version = "0.1.0.dev0"
+description = "OpenAds GAM — an MCP server for end-to-end Google Ad Manager ad ops: reporting, orders and line items, trafficking QA, pacing, yield and demand analysis."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Mohttashim Zayeem Chekan" }]
+requires-python = ">=3.11"
+keywords = ["adops", "programmatic", "mcp", "google-ad-manager", "gam", "yield", "pacing", "trafficking"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business",
+]
+dependencies = [
+    "openads-core",
+    "httpx==0.29.0",
+    "mcp==2.3.0",
+    "pydantic==2.14.4",
+    "typer==0.29.3",
+]
+
+[project.scripts]
+openads-gam = "openads_gam.cli:app"
+
+[tool.uv.sources]
+openads-core = { git = "https://github.com/mzayeem17/openads-core", rev = "c2b9d32ed462be53a9e3b17753b37df995821536" }
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "openads_gam"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+# Entity names use en/em dashes on purpose (that is how ad-ops names look).
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["openads_gam.tools", "openads_gam.cli"]
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: hits real ad-server APIs; needs credentials in .env (skipped by default)"]
+addopts = "-m 'not live'"
+
+[tool.coverage.run]
+source = ["openads_gam"]
+branch = true
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+]
