@@ -4,7 +4,7 @@
 
 *OpenAds by Zayeem.* Part of OpenAds: see also **OpenAds SpringServe**. Both are built on **OpenAds core**.
 
-> Status: early development (v0.1 in progress). Demo mode works with no credentials. The live GAM connector and most GAM modules are being built now; see [PLAN.md](PLAN.md).
+> Status: early development (v0.1 in progress). Demo mode works with no credentials. Live mode reads a real GAM network through the Ad Manager API; live writes are preview-only for now. See [PLAN.md](PLAN.md).
 
 ## 60-second quick start (demo mode, no credentials)
 
@@ -54,6 +54,8 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `revenue_bridge` | yield, troubleshoot | Splits a revenue change into request, fill and eCPM effects that add up exactly |
 | `detect_anomalies` | yield, troubleshoot | Revenue, requests, fill or eCPM outside the normal range for that weekday, per slice |
 | `revenue_summary`, `run_report`, `change_history` | yield, troubleshoot | Reports and change history |
+| `gam_report` | adops, yield, troubleshoot | Any GAM report in GAM's own dimension and metric names (live: every API name; demo: the common ones) |
+| `gam_forecast` | adops, yield | Availability forecast for ad units, dates, sizes and countries (or an existing line item): available, possible and matched impressions, competing line items, and a yes / only-with-risk / no verdict |
 | `gam_demand_channels` | yield | Revenue, share, eCPM and change per demand channel: Ad server, Ad Exchange, Preferred Deals, header bidding, Open Bidding, AdSense, house |
 | `gam_partner_leaderboard` | yield | Demand partners ranked by revenue with eCPM, bid, win and timeout rates; flags weak partners |
 | `gam_unfilled_analysis` | yield, troubleshoot | Where unfilled impressions come from, by ad size, ad unit, device and country |
@@ -72,15 +74,33 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `gam_bulk_update_line_items` | adops | **Write, guarded.** End date or extend N days, goal, CPM, priority, frequency cap, delivery rate, status across many line items |
 | `list_accounts`, `inventory_tree`, `targeting_lookup` | all | Network, sites, ad units, key-values |
 
-Coming next (see [PLAN.md](PLAN.md)):
-
-- **Live connection:** native GAM reporting and forecasting through the live API.
-
 Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run openads-gam serve --profile yield`.
+
+## Live mode (your own GAM network)
+
+1. In Google Cloud, create a service account and a JSON key, and enable the **Google Ad Manager API**.
+2. In GAM, go to **Admin → Global settings → Network settings**, turn on **API access**, and add the service account's email as an **API user** with a role that can run reports and view inventory and orders. A read-only role is enough.
+3. Copy `.env.example` to `.env` and set:
+
+   ```bash
+   OPENADS_GAM_MODE=live
+   GAM_NETWORK_CODE=12345678                     # the number in your GAM URL
+   GAM_SERVICE_ACCOUNT_KEY=/path/outside/repo/key.json
+   ```
+
+4. Check it: `uv run openads-gam call list_accounts '{}'`.
+
+What live mode uses:
+
+- **Ad Manager API v1 (REST)** for reports, ad units, orders, line items, creatives, pricing rules, yield groups and change history. Each report is saved once as a *hidden* report (it does not appear in the GAM UI) and reused; results are cached locally (15 minutes for recent days, 6 hours for older ones) and calls are rate-limited, because GAM quotas are shared with the UI.
+- **SOAP `v202608` ForecastService** for `gam_forecast` (REST has no forecasting yet).
+- **Read-only.** The connector's HTTP layer refuses every call that is not a read or a report run. Write tools still return their dry-run diff in live mode, but applying is not available yet: make the change in GAM.
+
+Not available from the GAM API, so not in live answers: a display / video / CTV *format* dimension (filter by ad unit instead) and ad requests split by line item (fill rate is shown at ad unit level). Test networks do not serve ads, so their reports come back empty.
 
 ## Safety
 
-- **Read-only by default.** Write tools only preview unless `OPENADS_ENABLE_WRITES=1`.
+- **Read-only by default.** Write tools only preview unless `OPENADS_ENABLE_WRITES=1`. In live mode, writes are preview-only whatever the setting.
 - **Dry run first.** A write returns a diff and a `confirm_token`. Applying needs a second call with that token, which is tied to that exact change, expires in 10 minutes and works once.
 - **Drafts.** Created orders and line items start as drafts; nothing serves until someone activates it in GAM.
 - **Audit log.** Every applied write is appended to `~/.openads/audit.jsonl`.

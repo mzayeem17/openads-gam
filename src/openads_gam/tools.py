@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date
 from typing import Any
 
 from openads_core.connectors.base import ConnectorError
@@ -11,11 +12,78 @@ from openads_core.runtime import Runtime
 from openads_core.tools.adops import entity_detail
 from openads_core.tools.base import RANGE_WORDS, ToolSpec, previous_period, resolve_range
 
+from openads_gam import forecast as fc
 from openads_gam import qa, writes
 from openads_gam import yield_analysis as ya
 from openads_gam.pacing import STATUS_ORDER, compute_pacing, diagnose, paced_lines
 
 STATUSES = ("all", "problems", *STATUS_ORDER)
+MAX_ROWS = 500
+# Rates that can be undefined on a row (no impressions / requests): reported as null.
+SUPPORTED_RATES = frozenset(
+    {"AVERAGE_ECPM", "FILL_RATE", "CTR", "ACTIVE_VIEW_PERCENT_VIEWABLE_IMPRESSIONS"}
+)
+DEFAULT_GAM_METRICS = ["AD_REQUESTS", "IMPRESSIONS", "REVENUE", "AVERAGE_ECPM", "FILL_RATE"]
+
+
+def _as_list(v: list[str] | str | None) -> list[str]:
+    if v is None:
+        return []
+    if isinstance(v, str):
+        return [x.strip() for x in v.split(",") if x.strip()]
+    return [str(x) for x in v]
+
+
+def demo_native_report(
+    c: Any,
+    start: Any,
+    end: Any,
+    dimensions: list[str],
+    metrics: list[str],
+    filters: dict[str, list[str]] | None,
+    interval: str,
+) -> dict[str, Any]:
+    """GAM-native names answered from the unified demo data (the demo has no GAM API)."""
+    from openads_core.model import Dimension, ReportQuery
+
+    from openads_gam.vocab import GAM_DIM_TO_UNIFIED, MONEY_METRICS, gam_metric
+
+    dims = list(dimensions)
+    if interval in ("day", "hour") and "DATE" not in dims:
+        dims.insert(0, "DATE")
+    if interval == "hour" and "HOUR" not in dims:
+        dims.insert(1, "HOUR")
+    unknown = [d for d in dims if d not in GAM_DIM_TO_UNIFIED]
+    if unknown:
+        raise ConnectorError(
+            f"demo mode cannot report by {unknown}; it supports "
+            f"{', '.join(sorted(GAM_DIM_TO_UNIFIED))}. Live mode supports every GAM dimension."
+        )
+    flt: dict[Dimension, list[str]] = {}
+    for k, v in (filters or {}).items():
+        if k not in GAM_DIM_TO_UNIFIED:
+            raise ConnectorError(f"demo mode cannot filter by {k!r}")
+        flt[GAM_DIM_TO_UNIFIED[k]] = list(v)
+    udims = list(dict.fromkeys(GAM_DIM_TO_UNIFIED[d] for d in dims))
+    rep = c.report(ReportQuery(start_date=start, end_date=end, dimensions=udims, filters=flt))
+    rows = []
+    for r in rep.rows:
+        out: dict[str, Any] = {d: r.dimensions.get(GAM_DIM_TO_UNIFIED[d].value, "") for d in dims}
+        for m in metrics:
+            val = gam_metric(r, m)
+            if val is None and m not in SUPPORTED_RATES:
+                raise ConnectorError(f"demo mode cannot compute {m!r}")
+            if val is None or m in SUPPORTED_RATES:
+                out[m] = None if val is None else round(val, 6)
+            else:
+                out[m] = round(val, 2) if m in MONEY_METRICS else round(val)
+        rows.append(out)
+    return {
+        "rows": rows,
+        "timezone": c.timezone,
+        "notes": ["Demo data, translated to GAM report names."],
+        "cached": False,
+    }
 
 
 def build(rt: Runtime) -> list[ToolSpec]:
@@ -310,7 +378,117 @@ def build(rt: Runtime) -> list[ToolSpec]:
             confirm_token,
         )
 
+    def gam_report(
+        dimensions: list[str] | str | None = None,
+        metrics: list[str] | str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        filters: dict[str, list[str]] | None = None,
+        interval: str = "total",
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Any GAM report, in GAM's own report names (Ad Manager API v1) — use for GAM
+        questions the other tools do not cover.
+
+        dimensions: e.g. DATE, AD_UNIT_NAME, LINE_ITEM_NAME, ORDER_NAME, ADVERTISER_NAME,
+          COUNTRY_CODE, DEVICE_CATEGORY_NAME, DEMAND_CHANNEL_NAME, RENDERED_CREATIVE_SIZE,
+          YIELD_GROUP_BUYER_NAME, BIDDER_NAME, PRICING_RULE_NAME, SITE.
+        metrics: e.g. AD_REQUESTS, IMPRESSIONS, AD_SERVER_IMPRESSIONS, REVENUE, AVERAGE_ECPM,
+          FILL_RATE, CLICKS, UNFILLED_IMPRESSIONS, ACTIVE_VIEW_VIEWABLE_IMPRESSIONS,
+          YIELD_GROUP_CALLOUTS, YIELD_GROUP_BIDS, VIDEO_VIEWERSHIP_TOTAL_ERROR_COUNT.
+          Live mode accepts every GAM metric; demo mode the common ones above.
+        filters: {{"AD_UNIT_NAME": ["acme-news/desktop/leaderboard"]}} or ids, e.g.
+          {{"LINE_ITEM_ID": ["123"]}}.
+        start_date / end_date: {range_words}. interval: total, day or hour.
+        """
+        if interval not in ("total", "day", "hour"):
+            raise ConnectorError("interval must be total, day or hour")
+        start, end = resolve_range(rt, start_date, end_date)
+        dims, mets = _as_list(dimensions), _as_list(metrics) or DEFAULT_GAM_METRICS
+        c = rt.one("gam")
+        if c.is_demo:
+            out = demo_native_report(c, start, end, dims, mets, filters, interval)
+        else:
+            out = c.native_report(start, end, dims, mets, filters, interval)
+        rows = out["rows"]
+        total = len(rows)
+        key = next((m for m in mets if rows and isinstance(rows[0].get(m), int | float)), None)
+        if key:
+            rows = sorted(rows, key=lambda r: -(r.get(key) or 0))
+        limit = max(1, min(limit, MAX_ROWS))
+        notes = list(out["notes"])
+        if total > limit:
+            notes.append(f"showing top {limit} of {total} rows by {key}")
+        return {
+            "verdict": f"{total} GAM row(s), {start} to {end} ({out['timezone']})"
+            + (" — served from cache." if out.get("cached") else "."),
+            "rows": rows[:limit],
+            "notes": notes,
+            "cached": out.get("cached", False),
+        }
+
+    def gam_forecast(
+        ad_units: list[str] | str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        goal_impressions: int | None = None,
+        sizes: list[str] | str | None = None,
+        countries: list[str] | str | None = None,
+        line_item_type: str = "STANDARD",
+        line_item: str | None = None,
+    ) -> dict[str, Any]:
+        """Availability forecast: can this many impressions be booked on these ad units for
+        these dates? Returns available, possible and matched impressions, what other line
+        items have reserved, the competing line items and a yes / only-with-risk / no verdict.
+
+        ad_units: ad unit ids or names (comma-separated or a list).
+        start_date / end_date: the flight, YYYY-MM-DD.
+        goal_impressions: impressions you want to book (optional).
+        sizes: e.g. 300x250, 728x90 (video sizes end in v, e.g. 640x480v).
+        countries: ISO codes (US, GB, …) or Google geo ids.
+        line_item_type: STANDARD or SPONSORSHIP.
+        line_item: instead of the above, forecast an existing line item (id or name).
+        Live mode asks GAM's ForecastService; demo mode estimates from history.
+        """
+        c = rt.one("gam")
+        as_of = rt.yesterday()
+        if line_item:
+            e = c.entity(line_item) or next(
+                iter(c.entities(EntityType.LINE_ITEM, search=line_item)), None
+            )
+            if e is None or e.type != EntityType.LINE_ITEM:
+                raise ConnectorError(f"no GAM line item {line_item!r}")
+            return fc.forecast_line(c, e, as_of)
+        if line_item_type not in fc.LINE_TYPES:
+            raise ConnectorError("line_item_type must be STANDARD or SPONSORSHIP")
+        if not start_date or not end_date:
+            raise ConnectorError("give start_date and end_date (YYYY-MM-DD) for the flight")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if end < start:
+            raise ConnectorError("end_date is before start_date")
+        units = []
+        for u in _as_list(ad_units):
+            hit = c.entity(u) or next(
+                (x for x in c.entities(EntityType.AD_UNIT) if x.name.lower() == u.lower()), None
+            )
+            if hit is None or hit.type != EntityType.AD_UNIT:
+                raise ConnectorError(f"no GAM ad unit {u!r}")
+            units.append(hit)
+        if not units:
+            raise ConnectorError("name at least one ad unit (or pass line_item)")
+        req = fc.ForecastRequest(
+            units=units,
+            start=start,
+            end=end,
+            goal=goal_impressions,
+            sizes=_as_list(sizes),
+            countries=_as_list(countries),
+            line_item_type=line_item_type,
+        )
+        return fc.forecast(c, req, as_of)
+
     for fn in (
+        gam_report,
         gam_demand_channels,
         gam_partner_leaderboard,
         gam_unfilled_analysis,
@@ -320,6 +498,8 @@ def build(rt: Runtime) -> list[ToolSpec]:
         fn.__doc__ = (fn.__doc__ or "").format(range_words=RANGE_WORDS)
 
     return [
+        ToolSpec("gam_report", gam_report, ("adops", "yield", "troubleshoot")),
+        ToolSpec("gam_forecast", gam_forecast, ("adops", "yield")),
         ToolSpec("gam_demand_channels", gam_demand_channels, ("yield",)),
         ToolSpec("gam_partner_leaderboard", gam_partner_leaderboard, ("yield",)),
         ToolSpec("gam_unfilled_analysis", gam_unfilled_analysis, ("yield", "troubleshoot")),

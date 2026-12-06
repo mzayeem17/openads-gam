@@ -23,7 +23,7 @@ from openads_core.connectors.base import Connector, ConnectorError
 from openads_core.model import Entity, EntityType
 from openads_core.tools.adops import _score
 
-from openads_gam.pacing import compute_pacing, creative_causes
+from openads_gam.pacing import compute_pacing, creative_causes, with_creatives
 
 SEVERITY = ("blocking", "high", "medium", "low")
 CACHEBUSTER = re.compile(r"%%CACHEBUSTER%%|\[timestamp\]|\[cachebuster\]|%%TIMESTAMP%%", re.I)
@@ -82,7 +82,7 @@ def _naming(line: Entity, advertiser: str) -> dict[str, Any] | None:
 
 def _creative_hygiene(c: Connector, line: Entity) -> list[dict[str, Any]]:
     out = []
-    for cid in line.attributes.get("creatives") or []:
+    for cid in with_creatives(c, line).attributes.get("creatives") or []:
         cr = c.entity(cid)
         if cr is None:
             continue
@@ -374,7 +374,8 @@ def _trafficked(c: Connector, line: Entity) -> dict[str, Any]:
         u = c.entity(uid)
         if u:
             devices |= set(u.attributes.get("devices") or [])
-    creatives = [cr for cid in a.get("creatives") or [] if (cr := c.entity(cid))]
+    ids = with_creatives(c, line).attributes.get("creatives") or []
+    creatives = [cr for cid in ids if (cr := c.entity(cid))]
     return {
         "start_date": str(a.get("start", ""))[:10],
         "end_date": str(a.get("end", ""))[:10],

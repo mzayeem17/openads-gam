@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -24,9 +25,23 @@ items) are always dry-run first and need the user's explicit approval.
 
 
 def live_factory(settings: Settings, cache: ReportCache) -> list[Connector]:
-    raise ConnectorError(
-        "The live GAM connector is not built yet. Set OPENADS_GAM_MODE=demo for now."
-    )
+    from openads_gam.auth import ServiceAccountTokens
+    from openads_gam.live import DEFAULT_BASE_URL, GamLiveConnector
+
+    network = os.environ.get("GAM_NETWORK_CODE", "").strip()
+    if not network:
+        raise ConnectorError("live mode needs GAM_NETWORK_CODE and GAM_SERVICE_ACCOUNT_KEY")
+    return [
+        GamLiveConnector(
+            network_code=network,
+            tokens=ServiceAccountTokens(os.environ.get("GAM_SERVICE_ACCOUNT_KEY", "").strip()),
+            base_url=os.environ.get("GAM_API_BASE_URL") or DEFAULT_BASE_URL,
+            account_name=os.environ.get("GAM_ACCOUNT_NAME", "").strip(),
+            timezone=os.environ.get("GAM_TIMEZONE", "").strip() or None,
+            currency=os.environ.get("GAM_CURRENCY", "").strip() or None,
+            cache=cache,
+        )
+    ]
 
 
 def extend_cli(app: typer.Typer) -> None:

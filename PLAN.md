@@ -26,6 +26,6 @@ OpenAds GAM covers Google Ad Manager end to end. Shared pieces (model, write gua
 | G4 ✅ | Yield and demand | `gam_demand_channels`, `gam_partner_leaderboard`, `gam_unfilled_analysis`, `gam_viewability`, `gam_pricing_rules_review` | Revenue, eCPM, share of impressions and fill per channel and partner; where unfilled impressions go (size, unit, device); floors vs clearing prices |
 | G5 ✅ | Trafficking QA | `gam_qa_line_items`, `gam_qa_against_io` | IO vs setup diff (dates, goal, rate, sizes, targeting, frequency cap, creatives, click URLs, trackers), naming rules, "will it serve" pre-launch checks |
 | G6 ✅ | Orders and line items (guarded writes) | `gam_create_order`, `gam_create_line_items`, `gam_create_prebid_line_items`, `gam_bulk_update_line_items` | Dry-run diff first; Prebid price-bucket generator (low / medium / high / dense / custom) |
-| G7 | Reporting and live connector | `gam_report`, `gam_forecast` | Ad Manager REST v1 where it covers the need, SOAP `v202608` for the rest; service-account auth |
+| G7 ✅ | Reporting and live connector | `gam_report`, `gam_forecast` | Ad Manager REST v1 for reports, entities and change history; SOAP `v202608` ForecastService; service-account auth. Read-only: live writes are preview-only |
 
 G3–G6 also cover the GAM side of the brainstorm's P0.3 (Campaign Launch QA), P0.4 (Delivery Doctor) and P0.6 (Floor Lab).

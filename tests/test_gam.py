@@ -45,9 +45,25 @@ async def test_why_did_revenue_drop_over_mcp(rt: Runtime) -> None:
     assert "other_drops" not in out or not out["other_drops"]  # GAM only
 
 
-def test_live_mode_not_built_yet() -> None:
-    with pytest.raises(ConnectorError, match="OPENADS_GAM_MODE=demo"):
+def test_live_mode_needs_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in ("GAM_NETWORK_CODE", "GAM_SERVICE_ACCOUNT_KEY", "GAM_TIMEZONE", "GAM_CURRENCY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(ConnectorError, match="GAM_NETWORK_CODE"):
         build_connectors(PRODUCT, Settings(mode="live"))
+    monkeypatch.setenv("GAM_NETWORK_CODE", "1234")
+    with pytest.raises(ConnectorError, match="GAM_SERVICE_ACCOUNT_KEY"):
+        build_connectors(PRODUCT, Settings(mode="live"))
+    monkeypatch.setenv("GAM_SERVICE_ACCOUNT_KEY", str(tmp_path / "missing.json"))
+    with pytest.raises(ConnectorError, match="not found"):
+        build_connectors(PRODUCT, Settings(mode="live"))
+    key = tmp_path / "key.json"
+    key.write_text('{"client_email": "sa@example.iam.gserviceaccount.com", "private_key": "x"}')
+    monkeypatch.setenv("GAM_SERVICE_ACCOUNT_KEY", str(key))
+    monkeypatch.setenv("GAM_ACCOUNT_NAME", "Contoso GAM")
+    monkeypatch.setenv("GAM_TIMEZONE", "Europe/London")
+    (c,) = build_connectors(PRODUCT, Settings(mode="live"))  # no network call until used
+    assert c.account_name == "Contoso GAM" and c.timezone == "Europe/London"
+    assert not c.is_demo
 
 
 def test_cli_and_demo_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

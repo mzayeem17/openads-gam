@@ -232,8 +232,20 @@ class Cause:
         return out
 
 
+def with_creatives(c: Connector, line: Entity) -> Entity:
+    """The line item with its ``creatives`` list. Live list calls omit creatives, so this reads
+    the single line item (which includes its creative associations) when they are missing."""
+    if "creatives" in line.attributes:
+        return line
+    full = c.entity(line.id)
+    return full if full is not None and "creatives" in full.attributes else line
+
+
 def creative_causes(c: Connector, line: Entity) -> list[Cause]:
+    line = with_creatives(c, line)
     a = line.attributes
+    if "creatives" not in a and not a.get("missing_creatives"):
+        return []  # creatives unknown and GAM does not flag them missing
     ids = a.get("creatives") or []
     creatives = [cr for cid in ids if (cr := c.entity(cid))]
     if not creatives:
