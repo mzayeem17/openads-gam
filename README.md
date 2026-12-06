@@ -66,11 +66,14 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `gam_delivery_doctor` | troubleshoot, adops | Why one line item is under- or over-delivering: ranked causes (creative approval or sizes, higher-priority competition, inventory vs goal, key-values, frequency cap, delivery rate, status) with evidence, a fix each, and recent changes |
 | `find_campaign` | adops, troubleshoot | Typo-tolerant search for orders, line items and creatives |
 | `pause_or_resume` | adops | **Write, guarded.** Pause or resume a line item |
+| `gam_create_order` | adops | **Write, guarded.** New order (and advertiser if new), created as a draft |
+| `gam_create_line_items` | adops | **Write, guarded.** Direct line items from specs or straight from an IO CSV, as drafts, with pre-flight QA warnings |
+| `gam_create_prebid_line_items` | adops | **Write, guarded.** Prebid price-bucket line items (low, medium, high, auto, dense or custom), Universal Creatives per size, split into orders of 450 |
+| `gam_bulk_update_line_items` | adops | **Write, guarded.** End date or extend N days, goal, CPM, priority, frequency cap, delivery rate, status across many line items |
 | `list_accounts`, `inventory_tree`, `targeting_lookup` | all | Network, sites, ad units, key-values |
 
 Coming next (see [PLAN.md](PLAN.md)):
 
-- **Guarded creation:** orders and line items, including Prebid price-bucket line items.
 - **Live connection:** native GAM reporting and forecasting through the live API.
 
 Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run openads-gam serve --profile yield`.
@@ -79,6 +82,7 @@ Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run
 
 - **Read-only by default.** Write tools only preview unless `OPENADS_ENABLE_WRITES=1`.
 - **Dry run first.** A write returns a diff and a `confirm_token`. Applying needs a second call with that token, which is tied to that exact change, expires in 10 minutes and works once.
+- **Drafts.** Created orders and line items start as drafts; nothing serves until someone activates it in GAM.
 - **Audit log.** Every applied write is appended to `~/.openads/audit.jsonl`.
 - **No telemetry.**
 

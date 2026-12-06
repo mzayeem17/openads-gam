@@ -11,7 +11,7 @@ from openads_core.runtime import Runtime
 from openads_core.tools.adops import entity_detail
 from openads_core.tools.base import RANGE_WORDS, ToolSpec, previous_period, resolve_range
 
-from openads_gam import qa
+from openads_gam import qa, writes
 from openads_gam import yield_analysis as ya
 from openads_gam.pacing import STATUS_ORDER, compute_pacing, diagnose, paced_lines
 
@@ -194,6 +194,122 @@ def build(rt: Runtime) -> list[ToolSpec]:
         """
         return qa.qa_against_io(rt.one("gam"), io)
 
+    def gam_create_order(
+        name: str,
+        advertiser: str,
+        trafficker: str = "",
+        notes: str = "",
+        dry_run: bool = True,
+        confirm_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a GAM order (and its advertiser if new). WRITE — guarded.
+
+        Always call first with dry_run=true: you get a diff and a confirm_token. Show the diff to
+        the user; only after they approve, call again with dry_run=false and that token.
+        """
+        return writes.create_order(
+            rt.guard, rt.one("gam"), name, advertiser, trafficker, notes, dry_run, confirm_token
+        )
+
+    def gam_create_line_items(
+        order: str,
+        line_items: list[writes.LineItemSpec] | None = None,
+        io: str | None = None,
+        ad_units: list[str] | None = None,
+        dry_run: bool = True,
+        confirm_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Create direct line items in an order, from specs or straight from an IO CSV. New
+        lines are drafts. The dry run includes pre-flight trafficking QA warnings (creatives,
+        sizes, priority, naming). WRITE — guarded.
+
+        order: order id or exact name.
+        line_items: name, start_date, end_date, goal_impressions, cpm, line_item_type,
+            priority, ad_units, sizes, countries, frequency_cap, delivery_rate_type,
+            key_values, creatives.
+        io: IO CSV text or .csv path instead of line_items; ad_units then applies to every line.
+        Always dry run first; apply only with the user's approval and the confirm_token.
+        """
+        specs = list(line_items or [])
+        if io:
+            specs += writes.specs_from_io(io, list(ad_units or []))
+        day = rt.yesterday()
+        return writes.create_line_items(
+            rt.guard, rt.one("gam"), order, specs, day, dry_run, confirm_token
+        )
+
+    def gam_create_prebid_line_items(
+        ad_units: list[str],
+        sizes: list[str],
+        bidder: str = "all",
+        granularity: str = "dense",
+        custom_ranges: list[dict[str, float]] | None = None,
+        order_prefix: str = "Prebid",
+        dry_run: bool = True,
+        confirm_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Generate Prebid header-bidding line items: one PRICE_PRIORITY line per price bucket
+        (hb_pb key-value), Prebid Universal Creatives per size, split into orders of at most
+        450 lines. WRITE — guarded.
+
+        bidder: "all" for top-bid keys (hb_pb), or a bidder code for send-all-bids keys
+            (hb_pb_<bidder>, cut to 20 characters).
+        granularity: low, medium, high, auto, dense (Prebid built-ins) or custom.
+        custom_ranges: for custom: [{"increment": 0.10, "max": 10}, {"increment": 0.5, "max": 30}].
+        Always dry run first; apply only with the user's approval and the confirm_token.
+        """
+        return writes.create_prebid_line_items(
+            rt.guard,
+            rt.one("gam"),
+            bidder,
+            granularity,
+            ad_units,
+            sizes,
+            custom_ranges,
+            order_prefix,
+            dry_run,
+            confirm_token,
+        )
+
+    def gam_bulk_update_line_items(
+        line_items: list[str] | None = None,
+        search: str | None = None,
+        end_date: str | None = None,
+        extend_days: int | None = None,
+        goal_impressions: int | None = None,
+        cpm: float | None = None,
+        priority: int | None = None,
+        frequency_cap: str | None = None,
+        delivery_rate_type: str | None = None,
+        status: str | None = None,
+        dry_run: bool = True,
+        confirm_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Change many line items at once: end date (or extend by N days), goal, CPM,
+        priority, frequency cap, delivery rate or status. WRITE — guarded.
+
+        line_items: ids or exact names; search: name text (both can be combined).
+        Always dry run first; apply only with the user's approval and the confirm_token.
+        """
+        return writes.bulk_update_line_items(
+            rt.guard,
+            rt.one("gam"),
+            line_items,
+            search,
+            {
+                "end_date": end_date,
+                "extend_days": extend_days,
+                "goal_impressions": goal_impressions,
+                "cpm": cpm,
+                "priority": priority,
+                "frequency_cap": frequency_cap,
+                "delivery_rate_type": delivery_rate_type,
+                "status": status,
+            },
+            dry_run,
+            confirm_token,
+        )
+
     for fn in (
         gam_demand_channels,
         gam_partner_leaderboard,
@@ -211,6 +327,12 @@ def build(rt: Runtime) -> list[ToolSpec]:
         ToolSpec("gam_pricing_rules_review", gam_pricing_rules_review, ("yield", "troubleshoot")),
         ToolSpec("gam_qa_line_items", gam_qa_line_items, ("adops", "troubleshoot")),
         ToolSpec("gam_qa_against_io", gam_qa_against_io, ("adops",)),
+        ToolSpec("gam_create_order", gam_create_order, ("adops",), write=True),
+        ToolSpec("gam_create_line_items", gam_create_line_items, ("adops",), write=True),
+        ToolSpec(
+            "gam_create_prebid_line_items", gam_create_prebid_line_items, ("adops",), write=True
+        ),
+        ToolSpec("gam_bulk_update_line_items", gam_bulk_update_line_items, ("adops",), write=True),
         ToolSpec("get_line_item", get_line_item, ("adops", "troubleshoot")),
         ToolSpec("gam_pacing_report", gam_pacing_report, ("adops", "troubleshoot", "yield")),
         ToolSpec("gam_delivery_doctor", gam_delivery_doctor, ("troubleshoot", "adops")),
