@@ -9,8 +9,9 @@ from openads_core.connectors.base import ConnectorError
 from openads_core.model import EntityType, Platform
 from openads_core.runtime import Runtime
 from openads_core.tools.adops import entity_detail
-from openads_core.tools.base import ToolSpec, resolve_range
+from openads_core.tools.base import RANGE_WORDS, ToolSpec, previous_period, resolve_range
 
+from openads_gam import yield_analysis as ya
 from openads_gam.pacing import STATUS_ORDER, compute_pacing, diagnose, paced_lines
 
 STATUSES = ("all", "problems", *STATUS_ORDER)
@@ -82,7 +83,105 @@ def build(rt: Runtime) -> list[ToolSpec]:
             raise ConnectorError(f"no GAM line item {line_item!r}")
         return diagnose(c, e, day)
 
+    def _range(start_date: str | None, end_date: str | None) -> tuple[Any, Any, Any, Any]:
+        start, end = resolve_range(rt, start_date, end_date)
+        return (start, end, *previous_period(start, end))
+
+    def gam_demand_channels(
+        start_date: str | None = None, end_date: str | None = None
+    ) -> dict[str, Any]:
+        """How each GAM demand channel is doing: revenue, share, impressions, eCPM and change
+        vs the previous period for Ad server (direct), Ad Exchange, Preferred Deals, header
+        bidding (Prebid), Open Bidding, AdSense and house.
+
+        start_date / end_date: {range_words}. Defaults to the last 7 days.
+        """
+        s, e, ps, pe = _range(start_date, end_date)
+        return {
+            "period": [s.isoformat(), e.isoformat()],
+            **ya.demand_channels(rt.one("gam"), s, e, ps, pe),
+        }
+
+    def gam_partner_leaderboard(
+        start_date: str | None = None,
+        end_date: str | None = None,
+        demand_channel: str | None = None,
+        include_direct: bool = False,
+    ) -> dict[str, Any]:
+        """Which demand partners do best: ranked by revenue with share, eCPM, bid rate, win rate,
+        timeout rate and change vs the previous period. Flags high timeouts, low win rates and
+        falling revenue.
+
+        start_date / end_date: {range_words}. Defaults to the last 7 days.
+        demand_channel: only this channel (e.g. Open Bidding, Header bidding).
+        include_direct: also list direct-sold and house demand.
+        """
+        s, e, ps, pe = _range(start_date, end_date)
+        out = ya.partner_leaderboard(rt.one("gam"), s, e, ps, pe, demand_channel, include_direct)
+        return {"period": [s.isoformat(), e.isoformat()], **out}
+
+    def gam_unfilled_analysis(
+        start_date: str | None = None,
+        end_date: str | None = None,
+        by: str = "ad_size,ad_unit,device,country",
+        format: str | None = None,
+    ) -> dict[str, Any]:
+        """Where unfilled impressions come from: fill and unfilled by ad size, ad unit, device
+        and country, sorted by excess unfilled (worse than the network's fill rate).
+
+        start_date / end_date: {range_words}. Defaults to the last 7 days.
+        by: comma-separated breakdowns from ad_size, ad_unit, device, country.
+        format: display or video, to compare like with like.
+        """
+        dims = [x.strip() for x in by.split(",") if x.strip()]
+        bad = [d for d in dims if d not in ya.UNFILLED_DIMS]
+        if bad or not dims:
+            raise ConnectorError(f"by must use {', '.join(ya.UNFILLED_DIMS)}")
+        s, e = resolve_range(rt, start_date, end_date)
+        out = ya.unfilled(rt.one("gam"), s, e, dims, format)
+        return {"period": [s.isoformat(), e.isoformat()], **out}
+
+    def gam_viewability(
+        start_date: str | None = None, end_date: str | None = None, threshold: float = 0.5
+    ) -> dict[str, Any]:
+        """Active View viewability and measurability per ad unit, worst first, flagging units
+        below the threshold.
+
+        start_date / end_date: {range_words}. Defaults to the last 7 days.
+        threshold: viewable share below which a unit is flagged (0.5 by default).
+        """
+        s, e = resolve_range(rt, start_date, end_date)
+        out = ya.viewability(rt.one("gam"), s, e, threshold)
+        return {"period": [s.isoformat(), e.isoformat()], **out}
+
+    def gam_pricing_rules_review(
+        start_date: str | None = None, end_date: str | None = None
+    ) -> dict[str, Any]:
+        """Review Unified Pricing Rules: floor vs the clearing eCPM on their units, fill vs
+        similar units, overlapping rules, and what the last floor change did to fill, eCPM and
+        revenue per request.
+
+        start_date / end_date: {range_words}. Defaults to the last 7 days.
+        """
+        s, e = resolve_range(rt, start_date, end_date)
+        out = ya.pricing_rules_review(rt.one("gam"), s, e)
+        return {"period": [s.isoformat(), e.isoformat()], **out}
+
+    for fn in (
+        gam_demand_channels,
+        gam_partner_leaderboard,
+        gam_unfilled_analysis,
+        gam_viewability,
+        gam_pricing_rules_review,
+    ):
+        fn.__doc__ = (fn.__doc__ or "").format(range_words=RANGE_WORDS)
+
     return [
+        ToolSpec("gam_demand_channels", gam_demand_channels, ("yield",)),
+        ToolSpec("gam_partner_leaderboard", gam_partner_leaderboard, ("yield",)),
+        ToolSpec("gam_unfilled_analysis", gam_unfilled_analysis, ("yield", "troubleshoot")),
+        ToolSpec("gam_viewability", gam_viewability, ("yield",)),
+        ToolSpec("gam_pricing_rules_review", gam_pricing_rules_review, ("yield", "troubleshoot")),
         ToolSpec("get_line_item", get_line_item, ("adops", "troubleshoot")),
         ToolSpec("gam_pacing_report", gam_pacing_report, ("adops", "troubleshoot", "yield")),
         ToolSpec("gam_delivery_doctor", gam_delivery_doctor, ("troubleshoot", "adops")),
