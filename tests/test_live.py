@@ -92,6 +92,8 @@ class FakeGam:
             },
         ]
         self.soap_body = ""
+        self.keys: list[dict[str, Any]] = []
+        self.reject_metric = ""
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/v1/")
@@ -228,9 +230,16 @@ class FakeGam:
                     ]
                 },
             )
+        if path == f"{NET}/customTargetingKeys":
+            return httpx.Response(200, json={"customTargetingKeys": self.keys})
         if path == f"{NET}/reports" and request.method == "POST":
             body = json.loads(request.content)
             assert body["visibility"] == "HIDDEN"
+            if self.reject_metric and self.reject_metric in body["reportDefinition"]["metrics"]:
+                msg = f"{self.reject_metric} is not compatible with the dimensions"
+                return httpx.Response(
+                    400, json={"error": {"status": "INVALID_ARGUMENT", "message": msg}}
+                )
             self.created.append(body["reportDefinition"])
             return httpx.Response(200, json={"name": f"{NET}/reports/{500 + len(self.created)}"})
         if path.endswith(":run"):

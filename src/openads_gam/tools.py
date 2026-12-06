@@ -14,6 +14,7 @@ from openads_core.tools.base import RANGE_WORDS, ToolSpec, previous_period, reso
 
 from openads_gam import forecast as fc
 from openads_gam import qa, writes
+from openads_gam import refresh as rf
 from openads_gam import yield_analysis as ya
 from openads_gam.pacing import STATUS_ORDER, compute_pacing, diagnose, paced_lines
 
@@ -427,6 +428,88 @@ def build(rt: Runtime) -> list[ToolSpec]:
             "cached": out.get("cached", False),
         }
 
+    def gam_refresh_report(
+        key: str = "refresh",
+        ad_units: list[str] | str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        page_views: float | None = None,
+    ) -> dict[str, Any]:
+        """Ad refresh straight from GAM: impressions, revenue, viewability, clicks and ad
+        requests per refresh count, read from the key-value your page sets on each refresh
+        (e.g. refresh=0, 1, 2, …). Says which refresh levels are worth serving, suggests a cap,
+        and returns the same breakdown as CSV for refresh_impact.
+
+        key: the key-value key that carries the refresh count (ad-tag name, e.g. refresh). In
+          GAM it must be reportable as a custom dimension.
+        ad_units: ad unit ids or names (comma-separated or a list); all units if omitted.
+        start_date / end_date: {range_words}.
+        page_views: page views for the same pages and dates, from analytics. GAM does not
+          have them; without them revenue per 1,000 ad requests is used and flagged.
+        To compare against a control group or a before period, add a test_group or period
+        column to the returned csv and pass it to refresh_impact.
+        """
+        start, end = resolve_range(rt, start_date, end_date)
+        c = rt.one("gam")
+        units = []
+        for u in _as_list(ad_units):
+            hit = c.entity(u) or next(
+                (x for x in c.entities(EntityType.AD_UNIT) if x.name.lower() == u.lower()), None
+            )
+            if hit is None or hit.type != EntityType.AD_UNIT:
+                raise ConnectorError(f"no GAM ad unit {u!r}")
+            units.append(hit)
+        notes: list[str] = []
+        if c.is_demo:
+            raw = rf.demo_rows(c, start, end, [u.id for u in units])
+            key_info: dict[str, Any] = {"name": key, "reportable_type": "CUSTOM_DIMENSION"}
+            cached = False
+        else:
+            flt = {"AD_UNIT_NAME": [u.id for u in units]} if units else None
+            rep = c.key_value_report(key, start, end, filters=flt)  # type: ignore[attr-defined]
+            raw, key_info, cached = rep["rows"], rep["key"], rep["cached"]
+            notes += rep["notes"]
+        try:
+            out = rf.breakdown(raw, page_views)
+        except ValueError as exc:
+            raise ConnectorError(f"GAM key {key!r}: {exc}") from exc
+        a = out["analysis"]
+        assumptions = list(a["assumptions"])
+        if c.is_demo:
+            assumptions.append(
+                "Demo data: a synthetic split of the demo network's totals across refresh counts."
+            )
+        if out["other"]:
+            n = sum(r.get("impressions", 0.0) for r in out["other"])
+            assumptions.append(
+                f"{round(n):,} impressions had no refresh count in {key!r} (key not set, or a "
+                "value that is not a number); they are listed under other_values and left out."
+            )
+        verdict = a["verdict"]
+        if verdict == "Not enough data to compare.":
+            verdict = "Every refresh level is worth serving by the rule below."
+        return {
+            "verdict": f"{len(out['rows'])} refresh level(s) on key {key!r}, {start} to {end}. "
+            + verdict,
+            "key": key_info,
+            "ad_units": [u.name for u in units] or "all",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "timezone": c.timezone,
+            "currency": c.currency,
+            "measure": a["measure"],
+            "totals": a["groups"]["all"],
+            "by_refresh": a["by_refresh"],
+            "other_values": out["other"],
+            "csv": out["csv"],
+            "next": "Pass csv to refresh_impact(report=…) after adding a test_group or period "
+            "column (control / test, before / after) and page_views, to judge the page.",
+            "checks_before_rollout": a["checks_before_rollout"],
+            "assumptions": assumptions,
+            "notes": notes,
+            "cached": cached,
+        }
+
     def gam_forecast(
         ad_units: list[str] | str | None = None,
         start_date: str | None = None,
@@ -489,6 +572,7 @@ def build(rt: Runtime) -> list[ToolSpec]:
 
     for fn in (
         gam_report,
+        gam_refresh_report,
         gam_demand_channels,
         gam_partner_leaderboard,
         gam_unfilled_analysis,
@@ -500,6 +584,7 @@ def build(rt: Runtime) -> list[ToolSpec]:
     return [
         ToolSpec("gam_report", gam_report, ("adops", "yield", "troubleshoot")),
         ToolSpec("gam_forecast", gam_forecast, ("adops", "yield")),
+        ToolSpec("gam_refresh_report", gam_refresh_report, ("yield",)),
         ToolSpec("gam_demand_channels", gam_demand_channels, ("yield",)),
         ToolSpec("gam_partner_leaderboard", gam_partner_leaderboard, ("yield",)),
         ToolSpec("gam_unfilled_analysis", gam_unfilled_analysis, ("yield", "troubleshoot")),

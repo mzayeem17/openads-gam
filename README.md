@@ -62,6 +62,7 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `run_alerts` | yield, troubleshoot | Alert rules (built-in or your TOML file): a metric off its weekday baseline, too far from last week or past a line; sends new alerts to Slack / email only when asked |
 | `refresh_impact` | yield | Did ad refresh or lazy-load help the page? Page RPM with viewability, impressions per page view and eCPM vs a control or the period before; per-refresh breakdown and a suggested cap (try `demo:refresh_test`, `demo:lazy_load_test`) |
 | `gam_report` | adops, yield, troubleshoot | Any GAM report in GAM's own dimension and metric names (live: every API name; demo: the common ones) |
+| `gam_refresh_report` | yield | Ad refresh straight from GAM: impressions, revenue, viewability, clicks and ad requests per refresh count, read from the refresh key-value (a key reportable as a custom dimension). Says which refresh levels are worth serving, suggests a cap, and returns CSV for `refresh_impact`. Page views come from analytics: pass `page_views`, or the result is flagged |
 | `gam_forecast` | adops, yield | Availability forecast for ad units, dates, sizes and countries (or an existing line item): available, possible and matched impressions, competing line items, and a yes / only-with-risk / no verdict |
 | `gam_demand_channels` | yield | Revenue, share, eCPM and change per demand channel: Ad server, Ad Exchange, Preferred Deals, header bidding, Open Bidding, AdSense, house |
 | `gam_partner_leaderboard` | yield | Demand partners ranked by revenue with eCPM, bid, win and timeout rates; flags weak partners |
@@ -100,6 +101,7 @@ Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run
 What live mode uses:
 
 - **Ad Manager API v1 (REST)** for reports, ad units, orders, line items, creatives, pricing rules, yield groups and change history. Each report is saved once as a *hidden* report (it does not appear in the GAM UI) and reused; results are cached locally (15 minutes for recent days, 6 hours for older ones) and calls are rate-limited, because GAM quotas are shared with the UI.
+- **Key-value reports** for `gam_refresh_report`: the key is looked up by name in `networks.customTargetingKeys` and reported with `customDimensionKeyIds` + `CUSTOM_DIMENSION_0_VALUE`. In GAM the key must have Reporting set to *Custom dimension*; GAM collects it only from then on.
 - **SOAP `v202608` ForecastService** for `gam_forecast` (REST has no forecasting yet).
 - **Read-only.** The connector's HTTP layer refuses every call that is not a read or a report run. Write tools still return their dry-run diff in live mode, but applying is not available yet: make the change in GAM.
 
