@@ -54,6 +54,8 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `revenue_bridge` | yield, troubleshoot | Splits a revenue change into request, fill and eCPM effects that add up exactly |
 | `detect_anomalies` | yield, troubleshoot | Revenue, requests, fill or eCPM outside the normal range for that weekday, per slice |
 | `revenue_summary`, `run_report`, `change_history` | yield, troubleshoot | Reports and change history |
+| `reconcile_delivery` | adops, yield, troubleshoot | Partner report (try `demo:dsp_report`) (DSP, SSP, CM360, IAS, DV CSV) vs the ad server: matches items by ID or fuzzy name, gap per item, day, device and country, likely causes (time zone, served vs rendered, IVT, viewability, sudden change, geo, pricing), escalation note |
+| `reconcile_billing` | adops, yield | Monthly billing view: what each partner should pay under the agreed terms, and the clawback risk |
 | `gam_report` | adops, yield, troubleshoot | Any GAM report in GAM's own dimension and metric names (live: every API name; demo: the common ones) |
 | `gam_forecast` | adops, yield | Availability forecast for ad units, dates, sizes and countries (or an existing line item): available, possible and matched impressions, competing line items, and a yes / only-with-risk / no verdict |
 | `gam_demand_channels` | yield | Revenue, share, eCPM and change per demand channel: Ad server, Ad Exchange, Preferred Deals, header bidding, Open Bidding, AdSense, house |
