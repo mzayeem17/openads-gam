@@ -55,13 +55,14 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `detect_anomalies` | yield, troubleshoot | Revenue, requests, fill or eCPM outside the normal range for that weekday, per slice |
 | `revenue_summary`, `run_report`, `change_history` | yield, troubleshoot | Reports and change history |
 | `get_line_item` | adops, troubleshoot | Full line item settings with creatives |
+| `gam_pacing_report` | adops, troubleshoot, yield | Every line item with a goal: delivered vs expected, run rate, projected finish, goal date, revenue at risk; flags not delivering, at risk, under- and over-pacing |
+| `gam_delivery_doctor` | troubleshoot, adops | Why one line item is under- or over-delivering: ranked causes (creative approval or sizes, higher-priority competition, inventory vs goal, key-values, frequency cap, delivery rate, status) with evidence, a fix each, and recent changes |
 | `find_campaign` | adops, troubleshoot | Typo-tolerant search for orders, line items and creatives |
 | `pause_or_resume` | adops | **Write, guarded.** Pause or resume a line item |
 | `list_accounts`, `inventory_tree`, `targeting_lookup` | all | Network, sites, ad units, key-values |
 
 Coming next (see [PLAN.md](PLAN.md)):
 
-- **Pacing:** under- and over-pacing for every direct line item, plus the Delivery Doctor.
 - **Demand analysis:** demand channel and partner analysis (direct, AdX, Open Bidding, header bidding, AdSense, house), unfilled-impression analysis, pricing-rule review.
 - **Trafficking QA:** checks against the IO.
 - **Guarded creation:** orders and line items, including Prebid price-bucket line items.
