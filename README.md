@@ -54,6 +54,11 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `revenue_bridge` | yield, troubleshoot | Splits a revenue change into request, fill and eCPM effects that add up exactly |
 | `detect_anomalies` | yield, troubleshoot | Revenue, requests, fill or eCPM outside the normal range for that weekday, per slice |
 | `revenue_summary`, `run_report`, `change_history` | yield, troubleshoot | Reports and change history |
+| `gam_demand_channels` | yield | Revenue, share, eCPM and change per demand channel: Ad server, Ad Exchange, Preferred Deals, header bidding, Open Bidding, AdSense, house |
+| `gam_partner_leaderboard` | yield | Demand partners ranked by revenue with eCPM, bid, win and timeout rates; flags weak partners |
+| `gam_unfilled_analysis` | yield, troubleshoot | Where unfilled impressions come from, by ad size, ad unit, device and country |
+| `gam_viewability` | yield | Active View viewability and measurability per ad unit, worst first |
+| `gam_pricing_rules_review` | yield, troubleshoot | Unified Pricing Rules: floors vs clearing eCPM, fill vs similar units, overlaps, and what the last floor change did |
 | `get_line_item` | adops, troubleshoot | Full line item settings with creatives |
 | `gam_pacing_report` | adops, troubleshoot, yield | Every line item with a goal: delivered vs expected, run rate, projected finish, goal date, revenue at risk; flags not delivering, at risk, under- and over-pacing |
 | `gam_delivery_doctor` | troubleshoot, adops | Why one line item is under- or over-delivering: ranked causes (creative approval or sizes, higher-priority competition, inventory vs goal, key-values, frequency cap, delivery rate, status) with evidence, a fix each, and recent changes |
@@ -63,7 +68,6 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 
 Coming next (see [PLAN.md](PLAN.md)):
 
-- **Demand analysis:** demand channel and partner analysis (direct, AdX, Open Bidding, header bidding, AdSense, house), unfilled-impression analysis, pricing-rule review.
 - **Trafficking QA:** checks against the IO.
 - **Guarded creation:** orders and line items, including Prebid price-bucket line items.
 - **Live connection:** native GAM reporting and forecasting through the live API.
