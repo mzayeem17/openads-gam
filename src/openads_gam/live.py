@@ -8,6 +8,8 @@
   groups, with OpenAds ids (``li-123``) so ids never collide across types. ``entity()`` on a
   line item also reads its creative associations.
 * Change history: ``networks.changeEvents``.
+* Key-values: a key that is reportable as a custom dimension can be a report breakdown
+  (``customDimensionKeyIds`` + ``CUSTOM_DIMENSION_0_VALUE``), e.g. the ad-refresh count.
 * **Read-only.** The HTTP layer refuses every non-GET call except creating and running reports
   (which change nothing in delivery). Writes can be *previewed* (a diff of current → proposed)
   but ``apply_write`` is not available for live GAM in this release.
@@ -61,6 +63,7 @@ REPORT_TIMEOUT = 900.0
 PAGE_ROWS = 10_000
 OBJECT_TTL = 600.0
 REPORT_DEF_TTL = 7 * 86400.0
+KEY_VALUE_DIM = "CUSTOM_DIMENSION_0_VALUE"
 
 TokenSource = Callable[[tuple[str, ...]], str]
 
@@ -201,6 +204,7 @@ class GamLiveConnector(Connector):
         self._network_loaded = False
         self._objects: dict[EntityType, tuple[float, list[Entity]]] = {}
         self._lines: dict[str, tuple[float, Entity]] = {}
+        self._keys: dict[str, tuple[float, dict[str, str]]] = {}
 
     @property
     def parent(self) -> str:
@@ -529,8 +533,10 @@ class GamLiveConnector(Connector):
         dims: list[str],
         metrics: list[str],
         filters: list[dict[str, Any]],
+        custom_key_ids: list[str] | None = None,
     ) -> dict[str, Any]:
-        return {
+        extra = {"customDimensionKeyIds": custom_key_ids} if custom_key_ids else {}
+        return extra | {
             "dimensions": dims,
             "metrics": metrics,
             "filters": filters,
@@ -695,6 +701,87 @@ class GamLiveConnector(Connector):
             if "DATE" in r:
                 r["DATE"] = date_value(r["DATE"])
         return {"rows": raw, "timezone": self.timezone, "notes": [], "cached": cached}
+
+    # ------------------------------------------------------------------ key-value reports
+    def custom_key(self, key: str) -> dict[str, str]:
+        """Find a custom targeting key by its ad-tag name, display name or id."""
+        hit = self._keys.get(key.lower())
+        if hit and self._clock() - hit[0] < OBJECT_TTL:
+            return hit[1]
+        want = key.strip().lower()
+        raw = self._list("customTargetingKeys", "customTargetingKeys")
+        match = next(
+            (
+                k
+                for field in ("adTagName", "displayName", "name")
+                for k in raw
+                if (last(k.get(field)) if field == "name" else str(k.get(field, ""))).lower()
+                == want
+            ),
+            None,
+        )
+        if match is None:
+            raise ConnectorError(
+                f"no GAM key-value key named {key!r} (looked at {len(raw)} keys by ad-tag name, "
+                "display name and id)"
+            )
+        out = {
+            "id": last(match.get("name")),
+            "name": str(match.get("adTagName") or match.get("displayName") or key),
+            "status": str(match.get("status") or "ACTIVE"),
+            "reportable_type": str(match.get("reportableType") or "OFF"),
+        }
+        self._keys[key.lower()] = (self._clock(), out)
+        return out
+
+    def key_value_report(
+        self,
+        key: str,
+        start: date,
+        end: date,
+        metrics: list[str] | None = None,
+        filters: dict[str, list[str]] | None = None,
+    ) -> dict[str, Any]:
+        """Totals per value of one key-value key (the key must be a custom dimension).
+
+        Rows are ``{"value": …, <GAM metric>: …}``. If GAM rejects ad requests with this
+        breakdown, the report is run again without them and a note says so.
+        """
+        self._ensure_network()
+        k = self.custom_key(key)
+        if k["reportable_type"] != "CUSTOM_DIMENSION":
+            raise ConnectorError(
+                f"GAM key {k['name']!r} is not reportable as a custom dimension (reporting is "
+                f"{k['reportable_type']}). In GAM: Inventory → Key-values → edit the key → "
+                "Reporting → Custom dimension. GAM only collects it from then on."
+            )
+        mets = list(metrics or SUPPLY_METRICS)
+        flt = [self._filter(d, v) for d, v in (filters or {}).items()]
+        notes: list[str] = []
+
+        def run(m: list[str]) -> tuple[list[dict[str, Any]], bool]:
+            return self._run(self._definition(start, end, [KEY_VALUE_DIM], m, flt, [k["id"]]))
+
+        try:
+            raw, cached = run(mets)
+        except ConnectorError as exc:
+            if "HTTP 400" not in str(exc) or "AD_REQUESTS" not in mets:
+                raise
+            mets = [m for m in mets if m != "AD_REQUESTS"]
+            raw, cached = run(mets)
+            notes.append(
+                "GAM would not report ad requests by this key, so fill rate is not available."
+            )
+        rows = [{"value": str(r.get(KEY_VALUE_DIM, ""))} | {m: r.get(m) for m in mets} for r in raw]
+        return {
+            "key": k,
+            "rows": rows,
+            "metrics": mets,
+            "currency": self.currency,
+            "timezone": self.timezone,
+            "cached": cached,
+            "notes": notes,
+        }
 
     # ------------------------------------------------------------------ writes (preview only)
     def preview_write(self, action: WriteAction) -> WriteDiff:
