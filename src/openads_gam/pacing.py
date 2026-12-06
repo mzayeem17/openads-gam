@@ -232,7 +232,7 @@ class Cause:
         return out
 
 
-def _creative_causes(c: Connector, line: Entity) -> list[Cause]:
+def creative_causes(c: Connector, line: Entity) -> list[Cause]:
     a = line.attributes
     ids = a.get("creatives") or []
     creatives = [cr for cid in ids if (cr := c.entity(cid))]
@@ -454,7 +454,7 @@ def diagnose(
     causes: list[Cause] = []
     if pacing:
         causes += _flight_causes(line, pacing)
-    causes += _creative_causes(c, line)
+    causes += creative_causes(c, line)
     status = pacing.status if pacing else "not paced"
     if status in ("not delivering", "at risk", "under-pacing"):
         causes += _competition_cause(c, line, as_of, pacing.required_daily if pacing else None)

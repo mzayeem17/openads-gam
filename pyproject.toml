@@ -23,7 +23,7 @@ dependencies = [
 openads-gam = "openads_gam.cli:app"
 
 [tool.uv.sources]
-openads-core = { git = "https://github.com/mzayeem17/openads-core", rev = "a9b3cf110bea4806f072f165e8c79d49c746fe6d" }
+openads-core = { git = "https://github.com/mzayeem17/openads-core", rev = "d227b90812d776f7491e9c5637cf37d8d403ee19" }
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
