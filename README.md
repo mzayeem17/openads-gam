@@ -56,6 +56,11 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `revenue_summary`, `run_report`, `change_history` | yield, troubleshoot | Reports and change history |
 | `reconcile_delivery` | adops, yield, troubleshoot | Partner report (try `demo:dsp_report`) (DSP, SSP, CM360, IAS, DV CSV) vs the ad server: matches items by ID or fuzzy name, gap per item, day, device and country, likely causes (time zone, served vs rendered, IVT, viewability, sudden change, geo, pricing), escalation note |
 | `reconcile_billing` | adops, yield | Monthly billing view: what each partner should pay under the agreed terms, and the clawback risk |
+| `morning_summary` | yield, troubleshoot, adops | Yesterday vs last week and the usual weekday: revenue bridge, top movers (site, ad unit, partner, device), partner mix shift, anything outside its normal range, Slack-ready text; can post it to Slack / email |
+| `weekly_partner_review` | yield | Each demand partner, this week vs last: revenue, share, eCPM, fill, bid, win, timeout and error rates, with flags and one action each |
+| `publisher_scorecard` | yield | Each site, this month vs last: revenue per day, fill, eCPM, RPM, viewability, top partners, a grade A–F and what moved it |
+| `run_alerts` | yield, troubleshoot | Alert rules (built-in or your TOML file): a metric off its weekday baseline, too far from last week or past a line; sends new alerts to Slack / email only when asked |
+| `refresh_impact` | yield | Did ad refresh or lazy-load help the page? Page RPM with viewability, impressions per page view and eCPM vs a control or the period before; per-refresh breakdown and a suggested cap (try `demo:refresh_test`, `demo:lazy_load_test`) |
 | `gam_report` | adops, yield, troubleshoot | Any GAM report in GAM's own dimension and metric names (live: every API name; demo: the common ones) |
 | `gam_forecast` | adops, yield | Availability forecast for ad units, dates, sizes and countries (or an existing line item): available, possible and matched impressions, competing line items, and a yes / only-with-risk / no verdict |
 | `gam_demand_channels` | yield | Revenue, share, eCPM and change per demand channel: Ad server, Ad Exchange, Preferred Deals, header bidding, Open Bidding, AdSense, house |
@@ -117,6 +122,16 @@ uv run openads-gam call <tool> '<json args>'
 uv run openads-gam serve [--profile adops] [--transport stdio|http] [--port 8765]
 uv run openads-gam demo export ./openads-gam-demo   # sample IO and DSP report CSVs
 ```
+
+### Morning summary and alerts (cron)
+
+```bash
+uv run openads-gam morning                 # print yesterday's summary
+uv run openads-gam alerts                  # check the alert rules; exit code 1 if any fired
+uv run openads-gam alerts --send --rules alerts.toml   # post new alerts to Slack / email
+```
+
+Set `OPENADS_SLACK_WEBHOOK_URL` (a Slack incoming webhook) and/or `OPENADS_SMTP_HOST`, `OPENADS_ALERT_EMAIL_FROM` and `OPENADS_ALERT_EMAIL_TO` in `.env`. Alerts already sent for a day are not sent again. Nothing is sent without `--send` (or `send=true` from Claude).
 
 ## Development
 
