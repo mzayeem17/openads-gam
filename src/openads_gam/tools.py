@@ -11,6 +11,7 @@ from openads_core.runtime import Runtime
 from openads_core.tools.adops import entity_detail
 from openads_core.tools.base import RANGE_WORDS, ToolSpec, previous_period, resolve_range
 
+from openads_gam import qa
 from openads_gam import yield_analysis as ya
 from openads_gam.pacing import STATUS_ORDER, compute_pacing, diagnose, paced_lines
 
@@ -167,6 +168,32 @@ def build(rt: Runtime) -> list[ToolSpec]:
         out = ya.pricing_rules_review(rt.one("gam"), s, e)
         return {"period": [s.isoformat(), e.isoformat()], **out}
 
+    def gam_qa_line_items(
+        search: str | None = None, include_programmatic: bool = False, as_of: str = "yesterday"
+    ) -> dict[str, Any]:
+        """Trafficking QA: will these line items serve, and are they set up right? Checks
+        creatives (attached, approved, right sizes), click URLs and trackers (HTTPS,
+        cache-buster), line type vs priority, goal, rate, flight, delivery since start, and
+        naming ('Advertiser – Campaign – Format', or OPENADS_GAM_NAMING_PATTERN).
+
+        search: only line items whose name contains this text (advertiser, order, campaign).
+        include_programmatic: also check AdX, AdSense, Prebid and deal line items.
+        as_of: the day to judge against (yesterday by default, or YYYY-MM-DD).
+        """
+        day = resolve_range(rt, as_of, None)[1]
+        return qa.qa_line_items(rt.one("gam"), day, search, include_programmatic)
+
+    def gam_qa_against_io(io: str) -> dict[str, Any]:
+        """Compare an insertion order with what is trafficked in GAM: flight dates, time zone,
+        goal, CPM, line type, geo, devices, sizes, frequency cap and click URL, plus IO lines
+        not trafficked and trafficked lines not on the IO.
+
+        io: the IO as CSV text (header row + one row per line), or a path to a .csv file.
+            Columns are matched by common names (line name or line_item_id, start/end date,
+            impressions, CPM, geo, devices, sizes, frequency cap, click URL).
+        """
+        return qa.qa_against_io(rt.one("gam"), io)
+
     for fn in (
         gam_demand_channels,
         gam_partner_leaderboard,
@@ -182,6 +209,8 @@ def build(rt: Runtime) -> list[ToolSpec]:
         ToolSpec("gam_unfilled_analysis", gam_unfilled_analysis, ("yield", "troubleshoot")),
         ToolSpec("gam_viewability", gam_viewability, ("yield",)),
         ToolSpec("gam_pricing_rules_review", gam_pricing_rules_review, ("yield", "troubleshoot")),
+        ToolSpec("gam_qa_line_items", gam_qa_line_items, ("adops", "troubleshoot")),
+        ToolSpec("gam_qa_against_io", gam_qa_against_io, ("adops",)),
         ToolSpec("get_line_item", get_line_item, ("adops", "troubleshoot")),
         ToolSpec("gam_pacing_report", gam_pacing_report, ("adops", "troubleshoot", "yield")),
         ToolSpec("gam_delivery_doctor", gam_delivery_doctor, ("troubleshoot", "adops")),
