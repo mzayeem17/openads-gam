@@ -364,7 +364,12 @@ def forecast_line(c: Connector, line: Entity, as_of: date) -> dict[str, Any]:
         )
     if hasattr(c, "network_code") and not c.is_demo:
         f = soap_forecast(c, None, line.id)
-        return {
+        note = (
+            {"note": "This is a GAM test network: its forecast numbers are placeholders."}
+            if getattr(c, "test_network", False)
+            else {}
+        )
+        return note | {
             "verdict": f"{line.name}: {f['available']:,.0f} impressions available, "
             f"{f['delivered']:,.0f} delivered so far.",
             "line_item": {"id": line.id, "name": line.name},

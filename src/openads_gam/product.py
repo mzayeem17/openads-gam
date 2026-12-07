@@ -40,6 +40,7 @@ def live_factory(settings: Settings, cache: ReportCache) -> list[Connector]:
             timezone=os.environ.get("GAM_TIMEZONE", "").strip() or None,
             currency=os.environ.get("GAM_CURRENCY", "").strip() or None,
             cache=cache,
+            allow_writes=settings.enable_writes,
         )
     ]
 

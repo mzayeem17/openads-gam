@@ -111,7 +111,8 @@ class Pacing:
 
     def to_dict(self) -> dict[str, Any]:
         a = self.line.attributes
-        short = max(self.goal - self.projected, 0.0)
+        # A line that has not started has no run rate yet; its whole goal is not "at risk".
+        short = 0.0 if self.status == "not started" else max(self.goal - self.projected, 0.0)
         currency = (a.get("rate") or {}).get("currency", "USD")
         out: dict[str, Any] = {
             "line_item_id": self.line.id,
