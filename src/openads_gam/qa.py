@@ -16,10 +16,10 @@ import io
 import os
 import re
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from openads_core.connectors.base import Connector, ConnectorError
+from openads_core.files import read_input
 from openads_core.model import Entity, EntityType
 from openads_core.tools.adops import _score
 
@@ -299,12 +299,11 @@ def _key(h: str) -> str:
 
 def read_io(text_or_path: str) -> list[dict[str, str]]:
     """Parse IO CSV text (or a path to a .csv file) into rows keyed by canonical field names."""
-    text = text_or_path
-    if "\n" not in text_or_path and text_or_path.strip().lower().endswith(".csv"):
-        path = Path(text_or_path).expanduser()
-        if not path.is_file():
-            raise ConnectorError(f"IO file not found: {path}")
-        text = path.read_text(encoding="utf-8-sig")
+    # A path is read only if it is a table-like, non-hidden file (openads_core.files).
+    text = read_input(text_or_path)
+    looks_like_file = text.strip().lower().endswith((".csv", ".tsv", ".txt"))
+    if text is text_or_path and "\n" not in text and looks_like_file:
+        raise ConnectorError(f"IO file not found: {text.strip()}")
     reader = csv.DictReader(io.StringIO(text.strip()))
     if not reader.fieldnames:
         raise ConnectorError("the IO has no header row")

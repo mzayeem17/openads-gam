@@ -110,7 +110,9 @@ Not available from the GAM API, so not in live answers: a display / video / CTV 
 
 ## Safety
 
-- **Read-only by default.** Write tools only preview unless `OPENADS_ENABLE_WRITES=1`. In live mode, writes are preview-only whatever the setting.
+- **Read-only by default.** Write tools are not offered at all unless `OPENADS_ENABLE_WRITES=1`. In live mode, writes are preview-only whatever the setting.
+- **Guarded file reads.** MCP tools only read `.csv`, `.tsv` and `.txt` inputs, never hidden files. Set `OPENADS_FILES_DIR` to confine reads to one folder.
+- **HTTP transport needs a token** when bound beyond localhost (`OPENADS_HTTP_TOKEN`, 24+ characters).
 - **Dry run first.** A write returns a diff and a `confirm_token`. Applying needs a second call with that token, which is tied to that exact change, expires in 10 minutes and works once.
 - **Drafts.** Created orders and line items start as drafts; nothing serves until someone activates it in GAM.
 - **Audit log.** Every applied write is appended to `~/.openads/audit.jsonl`.
