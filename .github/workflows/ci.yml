@@ -19,16 +19,6 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - name: Allow reading the private openads-core repo
-        env:
-          KEY: ${{ secrets.OPENADS_CORE_DEPLOY_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/openads_core
-          chmod 600 ~/.ssh/openads_core
-          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          git config --global core.sshCommand "ssh -i ~/.ssh/openads_core -o IdentitiesOnly=yes"
-          git config --global url."git@github.com:mzayeem17/openads-core".insteadOf "https://github.com/mzayeem17/openads-core"
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
