@@ -160,8 +160,8 @@ Set `OPENADS_ENABLE_WRITES=1` and the write tools apply their changes through th
 What to expect:
 
 - **Everything is created as a draft.** OpenAds never approves an order, so nothing it creates can serve until someone approves it in GAM. It also never deletes or archives anything, and does not create ad units.
-- **Your GAM role decides what is allowed.** The service account needs a role that can edit orders and line items (the built-in Trafficker role is enough). Creating key-values for Prebid needs a role that can edit key-values. If the role does not allow a step, the tool says so and stops before creating anything.
-- **Pause and resume need an approved order.** GAM refuses both on draft line items; the tool tells you when that is the reason.
+- **Your GAM role decides what is allowed.** The service account needs a role that can edit orders and line items (the built-in Trafficker role is enough). Creating key-values for Prebid needs a role that can edit key-values (Trafficker cannot; an administrator role can). If the role does not allow a step, the tool says so and stops before creating anything.
+- **Pause and resume need an approved order, and resume needs an active creative.** GAM refuses otherwise; the tool tells you when that is the reason.
 - **Large changes are several API requests.** If one fails part way, the error lists what was already created.
 - Try it on a [GAM test network](https://developers.google.com/ad-manager/api/beta/getting-started) first. The opt-in live write test only runs against one.
 

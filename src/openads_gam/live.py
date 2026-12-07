@@ -108,7 +108,7 @@ LINE_STATUS = {
     "DELIVERY_EXTENDED": "active",
     "PAUSED": "paused",
     "PAUSED_INVENTORY_RELEASED": "paused",
-    "INACTIVE": "paused",
+    "INACTIVE": "inactive",  # approved but cannot serve, usually no active creative
     "COMPLETED": "completed",
     "DRAFT": "draft",
     "PENDING_APPROVAL": "draft",

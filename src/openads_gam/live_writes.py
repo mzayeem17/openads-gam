@@ -268,6 +268,7 @@ class _Applier:
             )
         # Resolve everything that can fail on permissions or missing objects before creating
         # anything, so a refusal leaves the network untouched.
+        wanted: dict[str, list[str]] = {}
         for e in by_type.get(EntityType.LINE_ITEM, []):
             a = e.attributes
             for u in a.get("targeted_units") or []:
@@ -276,10 +277,13 @@ class _Applier:
                 if str(x).upper() != "ALL":
                     self.geo(str(x).upper())
             for key, values in (a.get("key_values") or {}).items():
-                self.key_values(str(key), [str(v) for v in values])
+                seen = wanted.setdefault(str(key), [])
+                seen += [str(v) for v in values if str(v) not in seen]
             to_placeholders([str(s) for s in a.get("sizes") or []])
             if a.get("frequency_cap"):
                 to_frequency_caps(str(a["frequency_cap"]))
+        for key, values in wanted.items():  # one batch per key, not one request per line
+            self.key_values(key, values)
         for e in by_type.get(EntityType.ADVERTISER, []):
             self._advertiser(e)
         for e in by_type.get(EntityType.CREATIVE, []):
@@ -481,6 +485,11 @@ class _Applier:
                 try:
                     self._post(f"lineItems:{verb}", {"names": chunk})
                 except ConnectorError as exc:
+                    if "no active creatives" in str(exc):
+                        raise ConnectorError(
+                            "GAM refused to resume: a line item needs at least one active "
+                            f"creative before it can be activated. Details: {exc}"
+                        ) from exc
                     if "NOT_APPLICABLE" in str(exc) or "not valid for the current state" in str(
                         exc
                     ):

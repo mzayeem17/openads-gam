@@ -387,6 +387,7 @@ def test_prebid_line_items(net: FakeNetwork, guard: WriteGuard) -> None:
     assert net.creatives[0]["advertiser"] == net.companies[-1]["name"]
     assert net.creatives[0]["thirdPartyCreative"]["snippet"].startswith("<script")
     assert len(net.licas) == 11
+    assert writes_sent(net).count("customTargetingValues:batchCreate") == 1
     assert out["plan"]["line_items"] == 11
 
 
