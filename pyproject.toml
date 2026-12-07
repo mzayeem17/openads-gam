@@ -1,6 +1,6 @@
 [project]
 name = "openads-gam"
-version = "0.1.1"
+version = "0.1.2"
 description = "OpenAds GAM — an MCP server for end-to-end Google Ad Manager ad ops: reporting, orders and line items, trafficking QA, pacing, yield and demand analysis."
 readme = "README.md"
 license = "MIT"
@@ -24,7 +24,7 @@ dependencies = [
 openads-gam = "openads_gam.cli:app"
 
 [tool.uv.sources]
-openads-core = { git = "https://github.com/mzayeem17/openads-core", tag = "v0.1.1" }
+openads-core = { git = "https://github.com/mzayeem17/openads-core", tag = "v0.1.2" }
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]

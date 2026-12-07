@@ -819,8 +819,8 @@ wheels = [
 
 [[package]]
 name = "openads-core"
-version = "0.1.1"
-source = { git = "https://github.com/mzayeem17/openads-core?tag=v0.1.1#d82d84015a949cf7ebca831e593369721cab57c7" }
+version = "0.1.2"
+source = { git = "https://github.com/mzayeem17/openads-core?tag=v0.1.2#263527d38362615352614eeaff113dc14e8f3724" }
 dependencies = [
     { name = "httpx" },
     { name = "mcp" },
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "openads-gam"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "google-auth" },
@@ -854,7 +854,7 @@ requires-dist = [
     { name = "google-auth", specifier = "==2.63.3" },
     { name = "httpx", specifier = "==0.29.0" },
     { name = "mcp", specifier = "==2.3.0" },
-    { name = "openads-core", git = "https://github.com/mzayeem17/openads-core?tag=v0.1.1" },
+    { name = "openads-core", git = "https://github.com/mzayeem17/openads-core?tag=v0.1.2" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "typer", specifier = "==0.29.3" },
 ]
