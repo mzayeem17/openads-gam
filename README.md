@@ -69,6 +69,7 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `gam_unfilled_analysis` | yield, troubleshoot | Where unfilled impressions come from, by ad size, ad unit, device and country |
 | `gam_viewability` | yield | Active View viewability and measurability per ad unit, worst first |
 | `gam_pricing_rules_review` | yield, troubleshoot | Unified Pricing Rules: floors vs clearing eCPM, fill vs similar units, overlaps, and what the last floor change did |
+| `floor_breakeven`, `floor_landscape`, `floor_simulate`, `floor_test_review` | yield | Floor and Pricing Lab: break-even fill, where the money sits by price band, what a new floor would do (with a range; give a pricing rule ID, an ad unit or a bid-range CSV), and whether a floor change paid off on revenue per 1,000 requests |
 | `gam_qa_line_items` | adops, troubleshoot | Will it serve? Creatives (attached, approved, sizes), click URLs and trackers (HTTPS, cache-buster), type vs priority, goal, rate, flight, naming |
 | `gam_qa_against_io` | adops | IO CSV (text or file) vs trafficking: dates, time zone, goal, CPM, type, geo, devices, sizes, frequency cap, click URL; missing and extra lines |
 | `get_line_item` | adops, troubleshoot | Full line item settings with creatives |
