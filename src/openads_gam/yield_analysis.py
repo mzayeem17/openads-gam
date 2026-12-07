@@ -108,9 +108,8 @@ def demand_channels(
         parts.append(f"{best_ecpm['demand_channel']} clears highest")
     verdict = (
         f"Revenue {rev:,.0f} {c.currency} across {len(rows)} demand channels "
-        f"({'n/a' if total_change is None else f'{total_change:+.1%}'} vs previous period). "
-        + "; ".join(parts)
-        + "."
+        f"({'n/a' if total_change is None else f'{total_change:+.1%}'} vs previous period)."
+        + (" " + "; ".join(parts) + "." if parts else "")
     )
     return {"verdict": verdict, "channels": rows}
 

@@ -111,7 +111,8 @@ class Pacing:
 
     def to_dict(self) -> dict[str, Any]:
         a = self.line.attributes
-        short = max(self.goal - self.projected, 0.0)
+        # A line that has not started has no run rate yet; its whole goal is not "at risk".
+        short = 0.0 if self.status == "not started" else max(self.goal - self.projected, 0.0)
         currency = (a.get("rate") or {}).get("currency", "USD")
         out: dict[str, Any] = {
             "line_item_id": self.line.id,
@@ -425,7 +426,11 @@ def _flight_causes(line: Entity, p: Pacing) -> list[Cause]:
                 "blocking",
                 f"The line item is {line.status}.",
                 {"status": line.status},
-                "Resume the line item (and its order) if it should be serving.",
+                "Attach an active creative: GAM marks a line item inactive when it has none."
+                if line.status == "inactive"
+                else "Approve the order in GAM: draft line items cannot serve."
+                if line.status == "draft"
+                else "Resume the line item (and its order) if it should be serving.",
             )
         )
     if p.as_of < p.start:

@@ -282,7 +282,7 @@ def build(rt: Runtime) -> list[ToolSpec]:
 
     def gam_create_line_items(
         order: str,
-        line_items: list[writes.LineItemSpec] | None = None,
+        line_items: list[writes.LineItemSpec | dict[str, Any]] | None = None,
         io: str | None = None,
         ad_units: list[str] | None = None,
         dry_run: bool = True,
@@ -299,7 +299,8 @@ def build(rt: Runtime) -> list[ToolSpec]:
         io: IO CSV text or .csv path instead of line_items; ad_units then applies to every line.
         Always dry run first; apply only with the user's approval and the confirm_token.
         """
-        specs = list(line_items or [])
+        # The CLI passes plain dicts; MCP clients send validated specs. Accept both.
+        specs = [writes.LineItemSpec.model_validate(x) for x in line_items or []]
         if io:
             specs += writes.specs_from_io(io, list(ad_units or []))
         day = rt.yesterday()

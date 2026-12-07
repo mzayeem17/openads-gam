@@ -349,8 +349,8 @@ def test_writes_preview_only(gam: GamLiveConnector, tmp_path: Path) -> None:
     out = guard.run(gam, action, dry_run=True, confirm_token=None)
     change = out["diff"]["changes"][0]
     assert change["before"] == "active" and change["after"] == "paused"
-    assert any("preview-only" in w for w in out["diff"]["warnings"])
-    with pytest.raises(UnsupportedError, match="not enabled"):
+    assert any("will not apply" in w for w in out["diff"]["warnings"])
+    with pytest.raises(UnsupportedError, match="Writes are off"):
         guard.run(gam, action, dry_run=False, confirm_token=out["confirm_token"])
 
     create = WriteAction(

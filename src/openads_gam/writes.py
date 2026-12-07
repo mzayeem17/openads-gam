@@ -389,6 +389,7 @@ def create_prebid_line_items(
                     status="approved",
                     attributes={
                         "size": size,
+                        "advertiser": "Prebid",
                         "creative_type": "THIRD_PARTY",
                         "snippet": PUC_SNIPPET.format(s=suffix),
                         "safe_frame_compatible": True,

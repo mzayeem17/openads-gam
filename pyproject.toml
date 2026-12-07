@@ -1,6 +1,6 @@
 [project]
 name = "openads-gam"
-version = "0.1.2"
+version = "0.2.0"
 description = "OpenAds GAM — an MCP server for end-to-end Google Ad Manager ad ops: reporting, orders and line items, trafficking QA, pacing, yield and demand analysis."
 readme = "README.md"
 license = "MIT"

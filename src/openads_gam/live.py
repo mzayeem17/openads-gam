@@ -45,6 +45,7 @@ from openads_core.model import (
 )
 
 from openads_gam.auth import SCOPE_ADMANAGER
+from openads_gam.live_writes import WRITE_ROUTES
 from openads_gam.vocab import (
     DEMAND_METRICS,
     DIM_TO_GAM,
@@ -107,7 +108,7 @@ LINE_STATUS = {
     "DELIVERY_EXTENDED": "active",
     "PAUSED": "paused",
     "PAUSED_INVENTORY_RELEASED": "paused",
-    "INACTIVE": "paused",
+    "INACTIVE": "inactive",  # approved but cannot serve, usually no active creative
     "COMPLETED": "completed",
     "DRAFT": "draft",
     "PENDING_APPROVAL": "draft",
@@ -186,6 +187,7 @@ class GamLiveConnector(Connector):
         client: httpx.Client | None = None,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
+        allow_writes: bool = False,
     ) -> None:
         if not str(network_code).strip().isdigit():
             raise ConnectorError("GAM needs GAM_NETWORK_CODE (the number in your GAM URL)")
@@ -201,6 +203,8 @@ class GamLiveConnector(Connector):
         self.limiter = limiter or RateLimiter(LIMITS)
         self._http = client or httpx.Client(timeout=60.0)
         self._clock, self._sleep = clock, sleep
+        self.allow_writes = allow_writes
+        self.test_network = False
         self._network_loaded = False
         self._objects: dict[EntityType, tuple[float, list[Entity]]] = {}
         self._lines: dict[str, tuple[float, Entity]] = {}
@@ -221,8 +225,10 @@ class GamLiveConnector(Connector):
         buckets: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         method = method.upper()
-        if method != "GET" and not any(p.match(f"{method} {path}") for p in ALLOWED_WRITES):
-            raise UnsupportedError(f"OpenAds GAM is read-only: refused {method} {path}")
+        if method != "GET":
+            allowed = ALLOWED_WRITES + (WRITE_ROUTES if self.allow_writes else ())
+            if not any(p.match(f"{method} {path}") for p in allowed):
+                raise UnsupportedError(f"OpenAds GAM is read-only: refused {method} {path}")
         for attempt in range(3):
             self.limiter.acquire("gam:api", *buckets)
             resp = self._http.request(
@@ -245,12 +251,20 @@ class GamLiveConnector(Connector):
         try:
             err = resp.json().get("error", {})
             msg = f"{err.get('status', '')} {err.get('message', '')}".strip()
+            fields = [
+                f"{v.get('field')}: {v.get('description')}"
+                for d in err.get("details") or []
+                for v in d.get("fieldViolations") or []
+                if v.get("field")
+            ]
+            if fields:  # GAM names the offending field; without it the message is a riddle
+                msg += " (" + "; ".join(fields[:5]) + ")"
         except ValueError:
             msg = resp.text[:200]
         hint = {
             401: " Check the service account key.",
-            403: " Add the service account as an API user in GAM (Admin → Global settings) "
-            "and enable API access.",
+            403: " Check that the service account is an API user in GAM (Admin → Global "
+            "settings, API access on) and that its role allows this action.",
         }.get(resp.status_code, "")
         return f"GAM {method} {path} failed: HTTP {resp.status_code} {msg}.{hint}"
 
@@ -275,6 +289,7 @@ class GamLiveConnector(Connector):
             return
         net = self._request("GET", self.parent)
         self._network_loaded = True
+        self.test_network = bool(net.get("testNetwork"))
         self.timezone = self._tz_override or str(net.get("timeZone") or self.timezone)
         self.currency = self._ccy_override or str(net.get("currencyCode") or self.currency)
         if self.account_name == f"GAM {self.network_code}" and net.get("displayName"):
@@ -373,7 +388,7 @@ class GamLiveConnector(Connector):
         targeting = raw.get("targeting") or {}
         geo = (targeting.get("geoTargeting") or {}).get("targetedGeos") or []
         caps = [
-            f"{c.get('maxImpressions')} per {c.get('numTimeUnits', 1)} "
+            f"{c.get('maxImpressions')} per {c.get('timeAmount') or c.get('numTimeUnits') or 1} "
             f"{str(c.get('timeUnit', '')).lower()}"
             for c in raw.get("frequencyCaps") or []
         ]
@@ -419,6 +434,7 @@ class GamLiveConnector(Connector):
         hit = self._objects.get(et)
         if hit and self._clock() - hit[0] < OBJECT_TTL:
             return hit[1]
+        self._ensure_network()  # dates and rates built from entities use the network's zone
         collection, key = COLLECTION[et]
         params = {"filter": "type = ADVERTISER"} if et == EntityType.ADVERTISER else None
         out = [self._to_entity(et, r) for r in self._list(collection, key, params)]
@@ -446,6 +462,7 @@ class GamLiveConnector(Connector):
         return out
 
     def entity(self, entity_id: str) -> Entity | None:
+        self._ensure_network()  # so dates built from this entity use the network's zone
         prefix, _, raw_id = entity_id.partition("-")
         et = TYPE_OF_PREFIX.get(prefix)
         if et is None and entity_id.isdigit():  # a bare GAM id: line items are asked for most
@@ -783,11 +800,20 @@ class GamLiveConnector(Connector):
             "notes": notes,
         }
 
-    # ------------------------------------------------------------------ writes (preview only)
+    # ------------------------------------------------------------------ writes
+    def forget_objects(self) -> None:
+        """Drop cached orders, line items and creatives so the next read sees a write."""
+        self._objects.clear()
+        self._lines.clear()
+
     def preview_write(self, action: WriteAction) -> WriteDiff:
+        self._ensure_network()
         warn = (
-            "Live GAM writes are preview-only in this release: this diff shows what would "
-            "change, but OpenAds will not apply it. Make the change in the GAM UI."
+            "This changes a live GAM network. New orders and line items start as drafts; "
+            "nothing serves until the order is approved in GAM."
+            if self.allow_writes
+            else "Writes are off for this connector: this diff shows what would change, but "
+            "OpenAds will not apply it."
         )
         if action.kind == "create":
             new = [Entity.model_validate(x) for x in action.params.get("entities", [])]
@@ -827,7 +853,11 @@ class GamLiveConnector(Connector):
         )
 
     def apply_write(self, action: WriteAction) -> WriteDiff:
-        raise UnsupportedError(
-            "Live GAM writes are not enabled in this release (preview only). "
-            "Apply the change in the GAM UI; the dry-run diff lists every field."
-        )
+        if not self.allow_writes:
+            raise UnsupportedError(
+                "Writes are off for this GAM connector (set OPENADS_ENABLE_WRITES=1 to allow "
+                "them). The dry-run diff lists every field."
+            )
+        from openads_gam.live_writes import apply
+
+        return apply(self, action)

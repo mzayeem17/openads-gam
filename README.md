@@ -11,7 +11,7 @@
 
 Part of **OpenAds by Zayeem**, open-source tools for ad ops, yield and ad troubleshooting: [OpenAds GAM](https://github.com/mzayeem17/openads-gam) · [OpenAds SpringServe](https://github.com/mzayeem17/openads-springserve) · [OpenAds Buy Side](https://github.com/mzayeem17/openads-buyside) · [vast-inspector](https://github.com/mzayeem17/vast-inspector) · [adstxt-manager](https://github.com/mzayeem17/adstxt-manager) · [schain-validator](https://github.com/mzayeem17/schain-validator) · [ad-debugger-extension](https://github.com/mzayeem17/ad-debugger-extension) · [inapp-ad-debugger](https://github.com/mzayeem17/inapp-ad-debugger) · [creative-safety-scanner](https://github.com/mzayeem17/creative-safety-scanner)
 
-> v0.1.2 · Demo mode needs no credentials · Read-only by default: every write is off until you enable it, previews first and needs a confirm token
+> v0.2.0 · Demo mode needs no credentials · Read-only by default: every write is off until you enable it, previews first and needs a confirm token
 
 ## Why this exists
 
@@ -32,7 +32,7 @@ OpenAds GAM does that routine for you. You ask the question in plain words; it p
 | "Anything I should know this morning?" | A morning summary and alerts you can send to Slack or email |
 | "Can I book this?" | An availability forecast with a yes, only-with-risk or no |
 
-It can also create orders, line items and Prebid price-bucket line items, and update many line items at once. Those are guarded writes: off by default, shown as a preview, and applied only with a confirm token. On a live network, writes are preview-only for now.
+It can also create orders, line items and Prebid price-bucket line items, and update many line items at once. Those are guarded writes: off by default, shown as a preview, and applied only with a confirm token. This works on a live GAM network too: new orders and line items are created as drafts.
 
 ## Who it is for
 
@@ -144,17 +144,36 @@ What live mode uses:
 - **Ad Manager API v1 (REST)** for reports, ad units, orders, line items, creatives, pricing rules, yield groups and change history. Each report is saved once as a *hidden* report (it does not appear in the GAM UI) and reused; results are cached locally (15 minutes for recent days, 6 hours for older ones) and calls are rate-limited, because GAM quotas are shared with the UI.
 - **Key-value reports** for `gam_refresh_report`: the key is looked up by name in `networks.customTargetingKeys` and reported with `customDimensionKeyIds` + `CUSTOM_DIMENSION_0_VALUE`. In GAM the key must have Reporting set to *Custom dimension*; GAM collects it only from then on.
 - **SOAP `v202608` ForecastService** for `gam_forecast` (REST has no forecasting yet).
-- **Read-only.** The connector's HTTP layer refuses every call that is not a read or a report run. Write tools still return their dry-run diff in live mode, but applying is not available yet: make the change in GAM.
+- **Read-only unless you turn writes on.** With `OPENADS_ENABLE_WRITES` unset, the connector's HTTP layer refuses every call that is not a read or a report run.
+
+### Writes on a live network
+
+Set `OPENADS_ENABLE_WRITES=1` and the write tools apply their changes through the Ad Manager REST API, always after a dry run and a confirm token:
+
+| Tool | What it changes in GAM |
+| --- | --- |
+| `gam_create_order` | Creates the order, and the advertiser if it is new |
+| `gam_create_line_items` | Creates line items (display or video) with ad unit, country and key-value targeting, frequency caps and attached creatives |
+| `gam_create_prebid_line_items` | Creates the price-bucket key and values, the Prebid Universal Creative, the order(s) and one line item per bucket |
+| `gam_bulk_update_line_items` | Updates end date, goal, rate, priority, frequency cap and delivery pace, and pauses or resumes line items |
+
+What to expect:
+
+- **Everything is created as a draft.** OpenAds never approves an order, so nothing it creates can serve until someone approves it in GAM. It also never deletes or archives anything, and does not create ad units.
+- **Your GAM role decides what is allowed.** The service account needs a role that can edit orders and line items (the built-in Trafficker role is enough). Creating key-values for Prebid needs a role that can edit key-values (Trafficker cannot; an administrator role can). If the role does not allow a step, the tool says so and stops before creating anything.
+- **Pause and resume need an approved order, and resume needs an active creative.** GAM refuses otherwise; the tool tells you when that is the reason.
+- **Large changes are several API requests.** If one fails part way, the error lists what was already created.
+- Try it on a [GAM test network](https://developers.google.com/ad-manager/api/beta/getting-started) first. The opt-in live write test only runs against one.
 
 Not available from the GAM API, so not in live answers: a display / video / CTV *format* dimension (filter by ad unit instead) and ad requests split by line item (fill rate is shown at ad unit level). Test networks do not serve ads, so their reports come back empty.
 
 ## Safety
 
-- **Read-only by default.** Write tools are not offered at all unless `OPENADS_ENABLE_WRITES=1`. In live mode, writes are preview-only whatever the setting.
+- **Read-only by default.** Write tools are not offered at all unless `OPENADS_ENABLE_WRITES=1`. The same switch gates the live connector: without it, it refuses every write route.
 - **Guarded file reads.** MCP tools only read `.csv`, `.tsv` and `.txt` inputs, never hidden files. Set `OPENADS_FILES_DIR` to confine reads to one folder.
 - **HTTP transport needs a token** when bound beyond localhost (`OPENADS_HTTP_TOKEN`, 24+ characters).
 - **Dry run first.** A write returns a diff and a `confirm_token`. Applying needs a second call with that token, which is tied to that exact change, expires in 10 minutes and works once.
-- **Drafts.** Created orders and line items start as drafts; nothing serves until someone activates it in GAM.
+- **Drafts.** Created orders and line items start as drafts; nothing serves until someone approves the order in GAM. OpenAds never approves, deletes or archives.
 - **Audit log.** Every applied write is appended to `~/.openads/audit.jsonl`.
 - **No telemetry.**
 
