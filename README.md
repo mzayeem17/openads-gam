@@ -1,10 +1,50 @@
 # OpenAds GAM
 
-**An MCP server for end-to-end Google Ad Manager ad ops: reporting, orders and line items, trafficking QA, pacing, yield and demand analysis. It leads with a verdict and shows the evidence behind it.**
+[![CI](https://github.com/mzayeem17/openads-gam/actions/workflows/ci.yml/badge.svg)](https://github.com/mzayeem17/openads-gam/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+![MCP server](https://img.shields.io/badge/MCP-server-teal.svg)
 
-*OpenAds by Zayeem.* Part of OpenAds: see also [OpenAds SpringServe](https://github.com/mzayeem17/openads-springserve). Both are built on [OpenAds core](https://github.com/mzayeem17/openads-core).
+**Ask Claude why revenue dropped, whether a campaign will deliver, or what a new floor would do. An open-source MCP server and CLI for Google Ad Manager ad ops: reporting, trafficking QA, pacing, delivery diagnosis, discrepancies and yield analysis.**
 
-> Status: v0.1.0. Demo mode works with no credentials. Live mode reads a real GAM network through the Ad Manager API; live writes are preview-only for now. See [PLAN.md](PLAN.md).
+![OpenAds GAM](docs/social-preview.png)
+
+Part of **OpenAds by Zayeem**, open-source tools for ad ops, yield and ad troubleshooting: [OpenAds GAM](https://github.com/mzayeem17/openads-gam) · [OpenAds SpringServe](https://github.com/mzayeem17/openads-springserve) · [OpenAds Buy Side](https://github.com/mzayeem17/openads-buyside) · [vast-inspector](https://github.com/mzayeem17/vast-inspector) · [adstxt-manager](https://github.com/mzayeem17/adstxt-manager) · [schain-validator](https://github.com/mzayeem17/schain-validator) · [ad-debugger-extension](https://github.com/mzayeem17/ad-debugger-extension) · [inapp-ad-debugger](https://github.com/mzayeem17/inapp-ad-debugger) · [creative-safety-scanner](https://github.com/mzayeem17/creative-safety-scanner)
+
+> v0.1.2 · Demo mode needs no credentials · Read-only by default: every write is off until you enable it, previews first and needs a confirm token
+
+## Why this exists
+
+Most of an ad ops day is spent finding out why. Why did revenue fall yesterday? Why is this line item behind? Why does the buyer's number not match ours? The data to answer is in Google Ad Manager, but getting to it means building a report, exporting it, comparing it with last week in a spreadsheet, and then checking the change history by hand. A single question can take an hour, and it comes up every morning.
+
+OpenAds GAM does that routine for you. You ask the question in plain words; it pulls the right report, compares it with a sensible baseline, checks what changed, and answers with a verdict first and the evidence behind it.
+
+## What it does for you
+
+| Your question | What you get |
+| --- | --- |
+| "Why did revenue drop yesterday?" | A verdict, the split into requests, fill and eCPM, the partner, device or site where it started, and the change that lines up with it |
+| "Is this campaign set up correctly?" | Trafficking QA against the insertion order: dates, goals, rates, targeting, sizes, creatives and click URLs, with every mismatch listed |
+| "Will these line items deliver?" | Pacing for every line item with a goal, the revenue at risk, and ranked causes with a fix for the ones behind |
+| "Why does the partner's report not match ours?" | The gap per item, day, device and country, the likely cause, and an escalation note |
+| "What happens if I raise the floor?" | Break-even fill, where the money sits by price band, and a simulated revenue range |
+| "How are my demand partners doing?" | Channel and partner leaderboards with eCPM, bid, win and timeout rates, and the weak ones flagged |
+| "Anything I should know this morning?" | A morning summary and alerts you can send to Slack or email |
+| "Can I book this?" | An availability forecast with a yes, only-with-risk or no |
+
+It can also create orders, line items and Prebid price-bucket line items, and update many line items at once. Those are guarded writes: off by default, shown as a preview, and applied only with a confirm token. On a live network, writes are preview-only for now.
+
+## Who it is for
+
+- **Ad ops and trafficking teams** who launch, check and fix campaigns in Google Ad Manager.
+- **Yield and revenue analysts** who explain revenue changes and test floors.
+- **Publishers without a data team** who want the answer without building a dashboard.
+
+## How it works
+
+1. Install it and add it to Claude Desktop or Claude Code (below), or use the command line.
+2. Start in demo mode, a synthetic publisher with planted problems to find, or connect your own network with a service account.
+3. Ask a question. Each answer leads with a verdict, shows the evidence, and says what it assumed.
 
 ## 60-second quick start (demo mode, no credentials)
 
@@ -146,6 +186,10 @@ uv run pytest --cov
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src
 ```
+
+## Feedback
+
+If a report looks wrong or a question you ask every day is missing, please [open an issue](https://github.com/mzayeem17/openads-gam/issues). A star helps other ad ops teams find the project.
 
 ## License
 
