@@ -2,16 +2,16 @@
 
 **An MCP server for end-to-end Google Ad Manager ad ops: reporting, orders and line items, trafficking QA, pacing, yield and demand analysis. It leads with a verdict and shows the evidence behind it.**
 
-*OpenAds by Zayeem.* Part of OpenAds: see also **OpenAds SpringServe**. Both are built on **OpenAds core**.
+*OpenAds by Zayeem.* Part of OpenAds: see also [OpenAds SpringServe](https://github.com/mzayeem17/openads-springserve). Both are built on [OpenAds core](https://github.com/mzayeem17/openads-core).
 
-> Status: early development (v0.1 in progress). Demo mode works with no credentials. Live mode reads a real GAM network through the Ad Manager API; live writes are preview-only for now. See [PLAN.md](PLAN.md).
+> Status: v0.1.0. Demo mode works with no credentials. Live mode reads a real GAM network through the Ad Manager API; live writes are preview-only for now. See [PLAN.md](PLAN.md).
 
 ## 60-second quick start (demo mode, no credentials)
 
 Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <this repo> openads-gam
+git clone https://github.com/mzayeem17/openads-gam.git
 cd openads-gam
 uv sync
 uv run openads-gam call diagnose_revenue_drop '{}'
