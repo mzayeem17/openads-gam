@@ -48,13 +48,10 @@ It can also create orders, line items and Prebid price-bucket line items, and up
 
 ## 60-second quick start (demo mode, no credentials)
 
-Needs [uv](https://docs.astral.sh/uv/).
+It is on [PyPI](https://pypi.org/project/openads-gam/), so there is nothing to clone. `uvx` comes with [uv](https://docs.astral.sh/uv/) and runs the tool in its own environment. If you prefer pip: `pip install openads-gam`, then run the same commands without `uvx`.
 
 ```bash
-git clone https://github.com/mzayeem17/openads-gam.git
-cd openads-gam
-uv sync
-uv run openads-gam call diagnose_revenue_drop '{}'
+uvx openads-gam call diagnose_revenue_drop '{}'
 ```
 
 You get a verdict like:
@@ -68,7 +65,7 @@ The numbers are synthetic: a fictional publisher group with planted problems for
 ### Use it from Claude Code
 
 ```bash
-claude mcp add openads-gam -- uv run --directory /absolute/path/to/openads-gam openads-gam serve
+claude mcp add openads-gam -- uvx openads-gam serve
 ```
 
 ### Use it from Claude Desktop
@@ -78,10 +75,7 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 ```json
 {
   "mcpServers": {
-    "openads-gam": {
-      "command": "uv",
-      "args": ["run", "--directory", "/absolute/path/to/openads-gam", "openads-gam", "serve"]
-    }
+    "openads-gam": { "command": "uvx", "args": ["openads-gam", "serve"] }
   }
 }
 ```
@@ -123,13 +117,13 @@ Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config
 | `gam_bulk_update_line_items` | adops | **Write, guarded.** End date or extend N days, goal, CPM, priority, frequency cap, delivery rate, status across many line items |
 | `list_accounts`, `inventory_tree`, `targeting_lookup` | all | Network, sites, ad units, key-values |
 
-Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run openads-gam serve --profile yield`.
+Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uvx openads-gam serve --profile yield`.
 
 ## Live mode (your own GAM network)
 
 1. In Google Cloud, create a service account and a JSON key, and enable the **Google Ad Manager API**.
 2. In GAM, go to **Admin → Global settings → Network settings**, turn on **API access**, and add the service account's email as an **API user** with a role that can run reports and view inventory and orders. A read-only role is enough.
-3. Copy `.env.example` to `.env` and set:
+3. Create a `.env` file in the folder you run the command from (template: [`.env.example`](.env.example)) and set:
 
    ```bash
    OPENADS_GAM_MODE=live
@@ -137,7 +131,9 @@ Profiles: `all` (default), `adops`, `yield`, `troubleshoot`, for example `uv run
    GAM_SERVICE_ACCOUNT_KEY=/path/outside/repo/key.json
    ```
 
-4. Check it: `uv run openads-gam call list_accounts '{}'`.
+4. Check it: `uvx openads-gam call list_accounts '{}'`.
+
+In Claude, the server does not start in your folder, so it will not find that `.env`. Point it there: use `uvx --directory /absolute/path/to/folder openads-gam serve` as the command (in Claude Desktop: `"args": ["--directory", "/absolute/path/to/folder", "openads-gam", "serve"]`).
 
 What live mode uses:
 
@@ -180,19 +176,19 @@ Not available from the GAM API, so not in live answers: a display / video / CTV 
 ## Command line
 
 ```bash
-uv run openads-gam --version
-uv run openads-gam tools [--profile yield]
-uv run openads-gam call <tool> '<json args>'
-uv run openads-gam serve [--profile adops] [--transport stdio|http] [--port 8765]
-uv run openads-gam demo export ./openads-gam-demo   # sample IO and DSP report CSVs
+uvx openads-gam --version
+uvx openads-gam tools [--profile yield]
+uvx openads-gam call <tool> '<json args>'
+uvx openads-gam serve [--profile adops] [--transport stdio|http] [--port 8765]
+uvx openads-gam demo export ./openads-gam-demo   # sample IO and DSP report CSVs
 ```
 
 ### Morning summary and alerts (cron)
 
 ```bash
-uv run openads-gam morning                 # print yesterday's summary
-uv run openads-gam alerts                  # check the alert rules; exit code 1 if any fired
-uv run openads-gam alerts --send --rules alerts.toml   # post new alerts to Slack / email
+uvx openads-gam morning                 # print yesterday's summary
+uvx openads-gam alerts                  # check the alert rules; exit code 1 if any fired
+uvx openads-gam alerts --send --rules alerts.toml   # post new alerts to Slack / email
 ```
 
 Set `OPENADS_SLACK_WEBHOOK_URL` (a Slack incoming webhook) and/or `OPENADS_SMTP_HOST`, `OPENADS_ALERT_EMAIL_FROM` and `OPENADS_ALERT_EMAIL_TO` in `.env`. Alerts already sent for a day are not sent again. Nothing is sent without `--send` (or `send=true` from Claude).
@@ -200,6 +196,8 @@ Set `OPENADS_SLACK_WEBHOOK_URL` (a Slack incoming webhook) and/or `OPENADS_SMTP_
 ## Development
 
 ```bash
+git clone https://github.com/mzayeem17/openads-gam.git
+cd openads-gam
 uv sync
 uv run pytest --cov
 uv run ruff check . && uv run ruff format --check .
