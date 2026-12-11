@@ -210,4 +210,4 @@ If a report looks wrong or a question you ask every day is missing, please [open
 
 ## License
 
-MIT — see [LICENSE](LICENSE). OpenAds by Zayeem · © 2026 Mohttashim Zayeem Chekan.
+MIT — see [LICENSE](LICENSE). OpenAds by Zayeem.
